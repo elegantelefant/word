@@ -8,14 +8,14 @@
   xsi:type="MailApp">
 
   <Id>abcf232a-dbba-4f6e-a611-a174315b3dcb</Id>
-  <Version>1.0.0.0</Version>
+  <Version>1.0.1.0</Version>
   <ProviderName>Elegant Elephant Pte Ltd</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Elefant for Outlook"/>
   <Description DefaultValue="Check citations, draft replies and summarise threads with Elefant."/>
 
   <IconUrl DefaultValue="https://addin.elefant.legal/assets/icon-64.png"/>
-  <HighResolutionIconUrl DefaultValue="https://addin.elefant.legal/assets/icon-64.png"/>
+  <HighResolutionIconUrl DefaultValue="https://addin.elefant.legal/assets/icon-128.png"/>
   <SupportUrl DefaultValue="https://elefant.legal/resources/support"/>
 
   <AppDomains>
