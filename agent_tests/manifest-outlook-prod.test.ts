@@ -1,6 +1,7 @@
 // ABOUTME: Tests the production Outlook manifest: its own identity, the stable host, and the image that ships it.
 // ABOUTME: Mirrors manifest-prod.test.ts for the Word add-in.
 
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,23 @@ const id = (manifest: string) => manifest.match(/<Id>([^<]+)<\/Id>/)?.[1];
 const elementValue = (name: string, manifest: string) =>
   manifest.match(new RegExp(`<${name}>([^<]+)</${name}>`))?.[1];
 const supportUrl = (manifest: string) => manifest.match(/<SupportUrl DefaultValue="([^"]+)"/)?.[1];
+const placeholderHashes = [
+  "fe56827ae1d834899c974949b278902c38e9d7058f183dad3f4d9d9d6f0129d1",
+  "012bd7979338f6fe5591bdaea63b64b8012659188fe9068a84ce552775ec2334",
+  "f21fc3f1fae34cf9cf0b7239ba6bcc8c7608dac13aee803659d38f88cbda5167",
+  "fab4cd7be3eae090029be7f20d9c85bff84e0fa5af04300aa43200b389fd18f8",
+]; // Placeholder icons at 41228f3.
+
+describe("Elefant icon assets", () => {
+  it.each([16, 32, 64, 80, 128])("ships a %i px PNG with the placeholder replaced", (size) => {
+    const png = readFileSync(resolve(process.cwd(), `public/assets/icon-${size}.png`));
+    expect(png.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+    expect(png.toString("ascii", 12, 16)).toBe("IHDR");
+    expect(png.readUInt32BE(16)).toBe(size);
+    expect(png.readUInt32BE(20)).toBe(size);
+    expect(placeholderHashes).not.toContain(createHash("sha256").update(png).digest("hex"));
+  });
+});
 
 describe("production Outlook manifest", () => {
   it("has a GUID id distinct from the dev Outlook and both Word manifests", () => {
@@ -21,9 +39,20 @@ describe("production Outlook manifest", () => {
     expect(others).not.toContain(id(outlookProd));
   });
 
-  it("starts at version 1.0.0.0", () => {
-    expect(elementValue("Version", outlookProd)).toBe("1.0.0.0");
+  it("ships version 1.0.1.0", () => {
+    expect(elementValue("Version", outlookProd)).toBe("1.0.1.0");
   });
+
+  it.each(["manifest.outlook.prod.xml", "manifest.outlook.xml"])(
+    "%s uses the 128 px high-resolution icon and keeps the 64 px standard icon",
+    (name) => {
+      const manifest = read(name);
+      expect(manifest.match(/<HighResolutionIconUrl DefaultValue="([^"]+)"/)?.[1]).toMatch(
+        /\/assets\/icon-128\.png$/,
+      );
+      expect(manifest.match(/<IconUrl DefaultValue="([^"]+)"/)?.[1]).toMatch(/\/assets\/icon-64\.png$/);
+    },
+  );
 
   it("names the same provider and support URL as the Word production manifest", () => {
     const wordProd = read("manifest.prod.xml");
@@ -47,6 +76,7 @@ describe("production Outlook manifest", () => {
       manifest
         .replace(/^<!-- ABOUTME:.*$/gm, "")
         .replace(/<Id>[^<]+<\/Id>/, "")
+        .replace(/<Version>[^<]+<\/Version>/, "")
         .replace(/<ProviderName>[^<]+<\/ProviderName>/, "")
         .replace(/https:\/\/(localhost:3000|addin\.elefant\.legal)/g, "ORIGIN");
     expect(strip(outlookProd)).toBe(strip(read("manifest.outlook.xml")));
