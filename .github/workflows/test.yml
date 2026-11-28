@@ -24,6 +24,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
       - run: pnpm check:contract
+      - run: pnpm validate:manifests
       - run: pnpm test
 
   build:
