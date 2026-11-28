@@ -95,7 +95,7 @@ For detailed platform-specific instructions, see the [user installation guide](a
 
 ## Privacy and data handling
 
-Elefant's [privacy policy](https://elefant.legal/privacy-policy) and [terms](https://elefant.legal/terms-and-condition) apply. The add-in links both from Settings.
+Elefant's [privacy policy](https://elefant.legal/privacy-policy) and [terms](https://elefant.legal/terms-and-condition) apply to the Word add-in, the Outlook add-in and the Teams tab. Each one links both from Settings, and addin.elefant.legal links them too.
 
 ### Free BYOK
 

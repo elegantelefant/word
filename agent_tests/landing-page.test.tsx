@@ -7,6 +7,27 @@ import { render, screen } from "@testing-library/react";
 import { LandingPage } from "@/components/LandingPage";
 
 describe("LandingPage", () => {
+  it("links the privacy policy and terms with accessible new-tab labels", () => {
+    render(<LandingPage />);
+    for (const [name, href] of [
+      ["Privacy policy", "https://elefant.legal/privacy-policy"],
+      ["Terms", "https://elefant.legal/terms-and-condition"],
+    ]) {
+      const link = screen.getByRole("link", { name: new RegExp(`^${name}`) });
+      expect(link).toHaveTextContent(`${name} (opens in a new tab)`);
+      expect(link).toHaveAttribute("href", href);
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  it("names Word, Outlook and Teams in the README privacy section", async () => {
+    const { readFileSync } = await import("node:fs");
+    const readme = readFileSync("README.md", "utf8");
+    const privacy = readme.slice(readme.indexOf("## Privacy and data handling"));
+    expect(privacy).toContain("Elefant's [privacy policy](https://elefant.legal/privacy-policy) and [terms](https://elefant.legal/terms-and-condition) apply to the Word add-in, the Outlook add-in and the Teams tab. Each one links both from Settings, and addin.elefant.legal links them too.");
+  });
+
   it("explains that the add-in runs inside Word", () => {
     render(<LandingPage />);
     expect(screen.getByText(/needs to run inside Word/i)).toBeInTheDocument();

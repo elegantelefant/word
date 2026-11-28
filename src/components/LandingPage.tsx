@@ -1,6 +1,8 @@
 // ABOUTME: Shown when the app is opened in a browser rather than inside Word.
 // ABOUTME: Explains what this is and how to install it, instead of a broken task pane.
 
+import { PolicyLinks } from "./PolicyLinks";
+
 export function LandingPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
@@ -52,6 +54,9 @@ export function LandingPage() {
         </a>
         .
       </div>
+      <footer className="mt-4 flex justify-center gap-3 text-xs">
+        <PolicyLinks />
+      </footer>
     </div>
   );
 }
