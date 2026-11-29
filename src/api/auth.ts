@@ -7,7 +7,7 @@ import { API_URL } from "./client";
 const TOKEN_KEY = "elefant_token";
 
 // Auth lives in the web app, outside the versioned API: this page signs the user in,
-// then hands the token back over Office.context.ui.messageParent.
+// then returns to the pane domain with a code bound to the Office dialog verifier.
 const SIGN_IN_URL = `${new URL(API_URL).origin}/integrations/word/callback`;
 
 // Office requires a dialog's first page on the pane's own domain; this page redirects to SIGN_IN_URL.
@@ -58,7 +58,7 @@ export function signInNeedsClick(): boolean {
 
 /**
  * Opens the Elefant login page in an Office dialog.
- * The dialog posts back a token via Office.context.ui.messageParent().
+ * The dialog posts a bound code from the pane domain; the pane exchanges it for a token.
  * Falls back to window.open() outside Office.
  * A host that registered a click-only sign-in (Teams) uses that instead.
  */
@@ -70,13 +70,21 @@ export function openLoginDialog(): Promise<string> {
     });
   }
   if ((isOfficeReady() || isMailboxReady()) && Office.context?.ui?.displayDialogAsync) {
-    return openOfficeDialog(`${window.location.origin}${DIALOG_START_PATH}`);
+    return openOfficeDialog();
   }
 
   return openBrowserDialog(SIGN_IN_URL);
 }
 
-function openOfficeDialog(url: string): Promise<string> {
+function base64url(bytes: Uint8Array): string {
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+async function openOfficeDialog(): Promise<string> {
+  // The verifier belongs only to this invocation: never persist or send it through the dialog.
+  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
+  const challenge = base64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
+  const url = `${window.location.origin}${DIALOG_START_PATH}?challenge=${challenge}`;
   return new Promise((resolve, reject) => {
     Office.context.ui.displayDialogAsync(
       url,
@@ -87,30 +95,55 @@ function openOfficeDialog(url: string): Promise<string> {
           return;
         }
         const dialog = result.value;
+        let handled = false;
         dialog.addEventHandler(
           "DialogMessageReceived" as string,
-          (arg: { message?: string; origin?: string }) => {
-            // Every message ends the dialog: the callback posts once, and a dialog left open
-            // on an error is a blank window the user cannot get past (#72).
+          async (arg: { message?: string; origin?: string }) => {
+            if (handled) return;
+            handled = true;
+            // The completion page posts once. Close on errors too, and ignore the close event
+            // while the exchange is pending so it cannot reject a successful sign-in.
             dialog.close();
-            if (arg.origin !== new URL(API_URL).origin) {
+            if (arg.origin !== window.location.origin) {
               reject(new Error("Dialog message from an unexpected origin"));
               return;
             }
+            let data;
             try {
-              const data = JSON.parse(arg.message ?? "");
-              if (data.token) {
-                saveToken(data.token);
-                resolve(data.token);
-              } else {
-                reject(new Error("No token in dialog response"));
-              }
+              data = JSON.parse(arg.message ?? "");
             } catch {
               reject(new Error("Invalid dialog response"));
+              return;
+            }
+            if (typeof data?.error === "string" && data.error) {
+              reject(new Error(data.error));
+              return;
+            }
+            if (typeof data?.code !== "string" || !data.code) {
+              reject(new Error("No code in dialog response"));
+              return;
+            }
+            try {
+              const response = await fetch(`${new URL(API_URL).origin}/api/integrations/word/exchange`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ code: data.code, verifier }),
+              });
+              if (!response.ok) throw new Error("Could not exchange sign-in code");
+              const exchanged = await response.json();
+              if (typeof exchanged?.token !== "string" || !exchanged.token) {
+                throw new Error("No token in exchange response");
+              }
+              saveToken(exchanged.token);
+              resolve(exchanged.token);
+            } catch (error) {
+              reject(error);
             }
           },
         );
         dialog.addEventHandler("DialogEventReceived" as string, () => {
+          if (handled) return;
+          handled = true;
           reject(new Error("Login dialog was closed"));
         });
       },

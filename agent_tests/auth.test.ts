@@ -1,7 +1,10 @@
 // ABOUTME: Tests for auth token persistence (save, load, clear) and the sign-in dialog URL.
-// ABOUTME: Verifies localStorage round-trip for JWT tokens and that dialog messages come from Elefant.
+// ABOUTME: Verifies in-memory S256 binding and same-origin code redemption for Office sign-in.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
+import { createHash, webcrypto } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { getSavedToken, saveToken, clearToken, openLoginDialog, tokenExpiresAt, setClickOnlySignIn, signInNeedsClick } from "@/api/auth";
 
 beforeEach(() => {
@@ -9,6 +12,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -102,72 +106,161 @@ function stubOfficeDialog(onOpen: (url: string) => void = () => {}) {
 }
 
 describe("sign-in dialog", () => {
-  it("opens the dialog on the pane's own origin, which redirects to the Elefant callback (#53)", async () => {
+  let fetchExchange: ReturnType<typeof vi.fn>;
+
+  beforeEach(() => {
+    vi.stubGlobal("crypto", webcrypto);
+    fetchExchange = vi.fn().mockResolvedValue(new Response(JSON.stringify({ token: "jwt-1" })));
+    vi.stubGlobal("fetch", fetchExchange);
+  });
+
+  async function startDialog() {
     let opened = "";
-    const handlers = stubOfficeDialog((url) => {
-      opened = url;
-    });
-
+    const handlers = stubOfficeDialog((url) => { opened = url; });
     const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://elefant.legal", message: JSON.stringify({ token: "jwt-1" }) });
+    // Attach a rejection handler before delivering a failing dialog response.
+    void login.catch(() => {});
+    await vi.waitFor(() => expect(handlers.open).toBe(true));
+    return { handlers, login, url: new URL(opened) };
+  }
 
+  function send(handlers: ReturnType<typeof stubOfficeDialog>, data: unknown, origin = window.location.origin) {
+    handlers.DialogMessageReceived({ origin, message: JSON.stringify(data) });
+  }
+
+  it("binds the dialog code to an in-memory S256 verifier and saves only the exchanged token", async () => {
+    const localWrite = vi.spyOn(Storage.prototype, "setItem");
+    const { handlers, login, url } = await startDialog();
+    expect(url.origin).toBe(window.location.origin);
+    expect(url.pathname).toBe("/sign-in.html");
+    const challenge = url.searchParams.get("challenge");
+    expect(challenge).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect([...url.searchParams.keys()]).toEqual(["challenge"]);
+    expect(localWrite).not.toHaveBeenCalled();
+    expect(fetchExchange).not.toHaveBeenCalled();
+
+    send(handlers, { code: "one-use-code" });
     await expect(login).resolves.toBe("jwt-1");
-    expect(opened).toBe(`${window.location.origin}/sign-in.html`);
-  });
-
-  it("closes the dialog when the callback reports it could not get a token (#72)", async () => {
-    const handlers = stubOfficeDialog();
-
-    const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://elefant.legal", message: JSON.stringify({ error: "token_unavailable" }) });
-
-    await expect(login).rejects.toThrow("No token in dialog response");
+    expect(fetchExchange).toHaveBeenCalledTimes(1);
+    const [endpoint, options] = fetchExchange.mock.calls[0];
+    expect(endpoint).toBe("https://elefant.legal/api/integrations/word/exchange");
+    expect(options.method).toBe("POST");
+    expect(options.headers).toEqual({ "Content-Type": "application/json" });
+    const { verifier, ...rest } = JSON.parse(options.body);
+    expect(rest).toEqual({ code: "one-use-code" });
+    expect(verifier).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(createHash("sha256").update(verifier).digest("base64url")).toBe(challenge);
+    expect(url.href).not.toContain(verifier);
+    expect(localWrite.mock.calls).toEqual([["elefant_token", "jwt-1"]]);
+    expect(getSavedToken()).toBe("jwt-1");
     expect(handlers.open).toBe(false);
   });
 
-  it("closes the dialog when a message comes from an unexpected origin (#72)", async () => {
-    const handlers = stubOfficeDialog();
-
-    const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://evil.example", message: JSON.stringify({ token: "stolen" }) });
-
-    await expect(login).rejects.toThrow();
-    expect(handlers.open).toBe(false);
+  it("generates a fresh verifier for each dialog", async () => {
+    const first = await startDialog();
+    send(first.handlers, { code: "first-code" });
+    await first.login;
+    fetchExchange.mockResolvedValueOnce(new Response(JSON.stringify({ token: "jwt-2" })));
+    const second = await startDialog();
+    send(second.handlers, { code: "second-code" });
+    await second.login;
+    expect(second.url.searchParams.get("challenge")).not.toBe(first.url.searchParams.get("challenge"));
+    expect(JSON.parse(fetchExchange.mock.calls[1][1].body).verifier)
+      .not.toBe(JSON.parse(fetchExchange.mock.calls[0][1].body).verifier);
   });
 
-  it("closes the dialog when its message is not JSON (#72)", async () => {
-    const handlers = stubOfficeDialog();
+  it.each(["https://evil.example", "https://elefant.legal", undefined])(
+    "rejects a code from an origin other than the pane's: %s", async (origin) => {
+      const { handlers, login } = await startDialog();
+      handlers.DialogMessageReceived({ origin, message: JSON.stringify({ code: "stolen" }) });
+      await expect(login).rejects.toThrow("Dialog message from an unexpected origin");
+      expect(handlers.open).toBe(false);
+      expect(fetchExchange).not.toHaveBeenCalled();
+      expect(getSavedToken()).toBeNull();
+    },
+  );
 
-    const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://elefant.legal", message: "not json" });
+  it("closes the dialog and reports a callback error", async () => {
+    const { handlers, login } = await startDialog();
+    send(handlers, { error: "token_unavailable" });
+    await expect(login).rejects.toThrow("token_unavailable");
+    expect(handlers.open).toBe(false);
+    expect(fetchExchange).not.toHaveBeenCalled();
+  });
 
+  it.each([{}, { token: "unbound-token" }, { code: 1 }, { code: "" }])(
+    "rejects a response without a code: %j", async (data) => {
+      const { handlers, login } = await startDialog();
+      send(handlers, data);
+      await expect(login).rejects.toThrow("No code in dialog response");
+      expect(fetchExchange).not.toHaveBeenCalled();
+      expect(getSavedToken()).toBeNull();
+    },
+  );
+
+  it("closes the dialog when its message is not JSON", async () => {
+    const { handlers, login } = await startDialog();
+    handlers.DialogMessageReceived({ origin: window.location.origin, message: "not json" });
     await expect(login).rejects.toThrow("Invalid dialog response");
     expect(handlers.open).toBe(false);
   });
 
-  it("opens the Office dialog inside Outlook, where there is no Word API", async () => {
-    let opened = "";
-    const handlers = stubOfficeDialog((url) => {
-      opened = url;
-    });
-    vi.stubGlobal("Word", undefined);
-    (Office.context as unknown as { mailbox: unknown }).mailbox = { item: {} };
+  it.each(["http", "network", "missing token", "invalid token", "invalid json"])(
+    "does not save a token when exchange fails: %s", async (failure) => {
+      saveToken("previous-token");
+      if (failure === "network") fetchExchange.mockRejectedValueOnce(new Error("offline"));
+      else fetchExchange.mockResolvedValueOnce(failure === "http"
+        ? new Response(JSON.stringify({ token: "untrusted" }), { status: 401 })
+        : failure === "invalid json" ? new Response("not json")
+        : new Response(JSON.stringify(failure === "missing token" ? {} : { token: 123 })));
+      const { handlers, login } = await startDialog();
+      send(handlers, { code: "bad-code" });
+      await expect(login).rejects.toThrow();
+      expect(handlers.open).toBe(false);
+      expect(getSavedToken()).toBe("previous-token");
+    },
+  );
 
-    const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://elefant.legal", message: JSON.stringify({ token: "jwt-mail" }) });
-
-    await expect(login).resolves.toBe("jwt-mail");
-    expect(opened).toBe(`${window.location.origin}/sign-in.html`);
+  it("redeems only the first dialog message even if closing fires an event", async () => {
+    const { handlers, login } = await startDialog();
+    send(handlers, { code: "one-use-code" });
+    handlers.DialogEventReceived({});
+    send(handlers, { code: "one-use-code" });
+    await expect(login).resolves.toBe("jwt-1");
+    expect(fetchExchange).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a dialog message from an origin other than Elefant's (#53)", async () => {
-    const handlers = stubOfficeDialog();
+  it("rejects a dialog closed before receiving a code and ignores later messages", async () => {
+    const { handlers, login } = await startDialog();
+    handlers.DialogEventReceived({});
+    await expect(login).rejects.toThrow("Login dialog was closed");
+    send(handlers, { code: "late-code" });
+    expect(fetchExchange).not.toHaveBeenCalled();
+  });
 
+  it("opens the bound Office dialog inside Outlook, where there is no Word API", async () => {
+    let opened = "";
+    const handlers = stubOfficeDialog((url) => { opened = url; });
+    vi.stubGlobal("Word", undefined);
+    (Office.context as unknown as { mailbox: unknown }).mailbox = { item: {} };
     const login = openLoginDialog();
-    handlers.DialogMessageReceived({ origin: "https://evil.example", message: JSON.stringify({ token: "stolen" }) });
+    await vi.waitFor(() => expect(handlers.open).toBe(true));
+    send(handlers, { code: "mail-code" });
+    await expect(login).resolves.toBe("jwt-1");
+    expect(new URL(opened).searchParams.get("challenge")).toMatch(/^[A-Za-z0-9_-]{43}$/);
+  });
 
-    await expect(login).rejects.toThrow("Dialog message from an unexpected origin");
-    expect(getSavedToken()).toBeNull();
+  it("forwards the challenge and pane origin from the start page to Elefant", () => {
+    const replace = vi.fn();
+    const challenge = "a".repeat(43);
+    runInNewContext(readFileSync("public/sign-in.js", "utf8"), {
+      location: { origin: "https://addin.elefant.legal", search: `?challenge=${challenge}`, replace },
+      URLSearchParams,
+    });
+    const target = new URL(replace.mock.calls[0][0]);
+    expect(`${target.origin}${target.pathname}`).toBe("https://elefant.legal/integrations/word/callback");
+    expect(target.searchParams.get("parent")).toBe("https://addin.elefant.legal");
+    expect(target.searchParams.get("challenge")).toBe(challenge);
   });
 });
 
