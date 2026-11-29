@@ -6,11 +6,8 @@ import { isMailboxReady } from "@/lib/mailbox";
 import { API_URL } from "./client";
 const TOKEN_KEY = "elefant_token";
 
-// Auth lives in the web app, outside the versioned API: this page signs the user in,
-// then returns to the pane domain with a code bound to the Office dialog verifier.
-const SIGN_IN_URL = `${new URL(API_URL).origin}/integrations/word/callback`;
-
-// Office requires a dialog's first page on the pane's own domain; this page redirects to SIGN_IN_URL.
+// Office requires a dialog's first page on the pane's own domain; this page redirects to the web app's
+// sign-in, which returns to the pane domain with a code bound to the Office dialog verifier.
 const DIALOG_START_PATH = "/sign-in.html";
 
 export function getSavedToken(): string | null {
@@ -59,7 +56,7 @@ export function signInNeedsClick(): boolean {
 /**
  * Opens the Elefant login page in an Office dialog.
  * The dialog posts a bound code from the pane domain; the pane exchanges it for a token.
- * Falls back to window.open() outside Office.
+ * Without Office's dialog API it fails at once: every sign-in must be bound to a dialog verifier.
  * A host that registered a click-only sign-in (Teams) uses that instead.
  */
 export function openLoginDialog(): Promise<string> {
@@ -72,8 +69,7 @@ export function openLoginDialog(): Promise<string> {
   if ((isOfficeReady() || isMailboxReady()) && Office.context?.ui?.displayDialogAsync) {
     return openOfficeDialog();
   }
-
-  return openBrowserDialog(SIGN_IN_URL);
+  return Promise.reject(new Error("Failed to open login dialog"));
 }
 
 function base64url(bytes: Uint8Array): string {
@@ -104,7 +100,9 @@ async function openOfficeDialog(): Promise<string> {
             // The completion page posts once. Close on errors too, and ignore the close event
             // while the exchange is pending so it cannot reject a successful sign-in.
             dialog.close();
-            if (arg.origin !== window.location.origin) {
+            // Clients without DialogOrigin 1.1 send no origin; a present origin must be the pane's.
+            const originUnavailable = arg.origin === undefined && !Office.context.requirements.isSetSupported("DialogOrigin", "1.1");
+            if (arg.origin !== window.location.origin && !originUnavailable) {
               reject(new Error("Dialog message from an unexpected origin"));
               return;
             }
@@ -148,35 +146,5 @@ async function openOfficeDialog(): Promise<string> {
         });
       },
     );
-  });
-}
-
-function openBrowserDialog(url: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const popup = window.open(url, "elefant-login", "width=500,height=600");
-    if (!popup) {
-      reject(new Error("Popup blocked"));
-      return;
-    }
-
-    const timeoutId = setTimeout(() => {
-      window.removeEventListener("message", handler);
-      popup.close();
-      reject(new Error("Login timed out"));
-    }, 300_000);
-
-    const handler = (event: MessageEvent) => {
-      if (event.origin !== new URL(API_URL).origin) return;
-      const data = event.data;
-      if (data?.token) {
-        clearTimeout(timeoutId);
-        window.removeEventListener("message", handler);
-        saveToken(data.token);
-        popup.close();
-        resolve(data.token);
-      }
-    };
-
-    window.addEventListener("message", handler);
   });
 }

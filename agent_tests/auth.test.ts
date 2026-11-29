@@ -1,5 +1,5 @@
 // ABOUTME: Tests for auth token persistence (save, load, clear) and the sign-in dialog URL.
-// ABOUTME: Verifies in-memory S256 binding and same-origin code redemption for Office sign-in.
+// ABOUTME: Verifies in-memory S256 binding, the dialog origin check on every Office client, and no unbound popup.
 
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { createHash, webcrypto } from "node:crypto";
@@ -12,6 +12,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // Drop the own properties the Office stub set; History.prototype's methods show through again.
+  Reflect.deleteProperty(history, "replaceState");
+  Reflect.deleteProperty(history, "pushState");
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
@@ -78,11 +81,16 @@ describe("auth token persistence", () => {
 
 type DialogHandler = (arg: { message?: string; origin?: string }) => void;
 
-function stubOfficeDialog(onOpen: (url: string) => void = () => {}) {
+function stubOfficeDialog(onOpen: (url: string) => void = () => {}, dialogOrigin = true) {
   const handlers: Record<string, DialogHandler> & { open?: boolean } = {};
+  // office.js nulls these in every Office host except Outlook Android.
+  Object.assign(history, { replaceState: null, pushState: null });
   vi.stubGlobal("Word", {});
   vi.stubGlobal("Office", {
     context: {
+      requirements: {
+        isSetSupported: (name: string, version: string) => dialogOrigin && name === "DialogOrigin" && version === "1.1",
+      },
       ui: {
         displayDialogAsync: (url: string, _options: unknown, done: (result: unknown) => void) => {
           onOpen(url);
@@ -114,9 +122,9 @@ describe("sign-in dialog", () => {
     vi.stubGlobal("fetch", fetchExchange);
   });
 
-  async function startDialog() {
+  async function startDialog(dialogOrigin = true) {
     let opened = "";
-    const handlers = stubOfficeDialog((url) => { opened = url; });
+    const handlers = stubOfficeDialog((url) => { opened = url; }, dialogOrigin);
     const login = openLoginDialog();
     // Attach a rejection handler before delivering a failing dialog response.
     void login.catch(() => {});
@@ -169,9 +177,15 @@ describe("sign-in dialog", () => {
       .not.toBe(JSON.parse(fetchExchange.mock.calls[0][1].body).verifier);
   });
 
-  it.each(["https://evil.example", "https://elefant.legal", undefined])(
-    "rejects a code from an origin other than the pane's: %s", async (origin) => {
-      const { handlers, login } = await startDialog();
+  it.each([
+    ["https://evil.example", true],
+    ["https://elefant.legal", true],
+    [undefined, true],
+    ["https://evil.example", false],
+    ["https://elefant.legal", false],
+  ] as const)(
+    "rejects a code from an origin other than the pane's: %s (DialogOrigin 1.1 supported: %s)", async (origin, dialogOrigin) => {
+      const { handlers, login } = await startDialog(dialogOrigin);
       handlers.DialogMessageReceived({ origin, message: JSON.stringify({ code: "stolen" }) });
       await expect(login).rejects.toThrow("Dialog message from an unexpected origin");
       expect(handlers.open).toBe(false);
@@ -179,6 +193,20 @@ describe("sign-in dialog", () => {
       expect(getSavedToken()).toBeNull();
     },
   );
+
+  it("redeems a code without an origin on a client that lacks DialogOrigin 1.1", async () => {
+    const { handlers, login } = await startDialog(false);
+    handlers.DialogMessageReceived({ message: JSON.stringify({ code: "older-client-code" }) });
+    await expect(login).resolves.toBe("jwt-1");
+    expect(JSON.parse(fetchExchange.mock.calls[0][1].body).code).toBe("older-client-code");
+  });
+
+  it("fails at once without Office's dialog API and never opens a browser popup", async () => {
+    const popup = vi.spyOn(window, "open");
+    await expect(openLoginDialog()).rejects.toThrow("Failed to open login dialog");
+    expect(popup).not.toHaveBeenCalled();
+    expect(fetchExchange).not.toHaveBeenCalled();
+  });
 
   it("closes the dialog and reports a callback error", async () => {
     const { handlers, login } = await startDialog();
