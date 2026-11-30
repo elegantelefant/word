@@ -20,7 +20,7 @@ export default defineConfig({
     command: "pnpm vite --port 3001 --host localhost",
     url: "http://localhost:3001",
     env: { DEV_SERVER_HTTP: "1" },
-    reuseExistingServer: true,
+    reuseExistingServer: !process.env.CI,
     timeout: 30_000,
   },
 });
