@@ -21,6 +21,7 @@ const FRAME_ANCESTORS = [
   "https://outlook.office365.com",
   "https://outlook-sdf.office.com",
   "https://outlook-sdf.office365.com",
+  "https://outlook.live.com",
 ];
 
 // Commercial entries of OfficeOnlineDomainList in the CDN office.js that index.html loads
@@ -152,6 +153,12 @@ describe("frame-ancestors (#85)", () => {
   const matchesSource = (domain: string) => served.some((source) => {
     const host = source.replace("https://", "");
     return host === domain || (host.startsWith("*.") && domain.endsWith(host.slice(1)));
+  });
+
+  it("lets Outlook on the web for personal accounts frame the pane in every frame-ancestors (#141)", () => {
+    const everyFrameAncestors = [...activeConfig.matchAll(/frame-ancestors ([^;"]+)/g)].map((m) => m[1]!.trim().split(/\s+/));
+    expect(everyFrameAncestors.length).toBeGreaterThan(0);
+    expect(everyFrameAncestors.filter((sources) => !sources.includes("https://outlook.live.com"))).toEqual([]);
   });
 
   it("covers every commercial Word for the web domain in the CDN office.js", () => {
