@@ -15,20 +15,20 @@ export function UpgradePrompt({ feature }: UpgradePromptProps) {
   if (!upsell) {
     // Signing in is not upsell: a signed-out subscriber still needs the way forward.
     return (
-      <p className="py-6 text-center text-xs text-gray-500">
+      <p className="py-6 text-center text-xs text-muted-foreground">
         {token ? `${feature} isn't included in your plan.` : `${feature} needs an Elefant sign-in. Sign in from Settings.`}
       </p>
     );
   }
 
   const plans = (label: string) => (
-    <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+    <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
       {label}
     </a>
   );
 
   return (
-    <p className="py-6 text-center text-xs text-gray-500">
+    <p className="py-6 text-center text-xs text-muted-foreground">
       {token
         ? <>{feature} isn't included in your plan. {plans("See plans")}.</>
         : <>{feature} comes with Elefant's paid plans. Sign in from Settings, or {plans("see plans")}.</>}

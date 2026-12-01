@@ -28,11 +28,11 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <div className="flex h-screen flex-col items-center justify-center gap-3 p-4 text-center">
           <div className="text-2xl">!</div>
-          <h2 className="text-sm font-semibold text-gray-800">Something went wrong</h2>
-          <p className="text-xs text-gray-500">{this.state.error.message}</p>
+          <h2 className="text-sm font-semibold text-foreground">Something went wrong</h2>
+          <p className="text-xs text-muted-foreground">{this.state.error.message}</p>
           <button
             onClick={this.handleReset}
-            className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+            className="rounded-md bg-primary dark:bg-primary-foreground px-4 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90"
           >
             Try again
           </button>

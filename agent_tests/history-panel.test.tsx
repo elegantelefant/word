@@ -98,7 +98,7 @@ describe("HistoryPanel — paid tier (API history)", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ id: "j1", status: "completed", result: { report: "Recovered report" } })));
     renderWithAuth(makeAuth({ tier: "paid", token: "tok-123" }));
     fireEvent.click(await screen.findByRole("button", { name: "Open" }));
-    expect(await screen.findByText("Something went wrong while contacting Elefant. Please try again.")).toHaveClass("text-red-600");
+    expect(await screen.findByText("Something went wrong while contacting Elefant. Please try again.")).toHaveClass("text-destructive");
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(await screen.findByText("Recovered report")).toBeInTheDocument();
     expect(screen.queryByText("Something went wrong while contacting Elefant. Please try again.")).not.toBeInTheDocument();

@@ -20,10 +20,10 @@ const STATUS_LABELS: Record<CitationStatus, string> = {
 };
 
 const STATUS_STYLES: Record<CitationStatus, string> = {
-  verified: "bg-green-50 text-green-700",
-  mismatch: "bg-amber-50 text-amber-700",
-  hallucinated: "bg-red-50 text-red-700",
-  uncertain: "bg-gray-100 text-gray-600",
+  verified: "bg-success/10 text-success",
+  mismatch: "bg-warning/10 text-warning",
+  hallucinated: "bg-destructive/10 text-destructive",
+  uncertain: "bg-muted text-muted-foreground",
 };
 
 const OUTSIDE_WORD = "Checking citations needs Microsoft Word: open Elefant from the Word ribbon.";
@@ -34,7 +34,7 @@ export function CitationsPanel() {
   const { tier, token, user } = useAuth();
 
   // Signed out, the line asks for an account rather than pointing at plans (owner, 17 Nov).
-  if (tier !== "paid" || !token) return <p className="py-6 text-center text-xs text-gray-500">{NEEDS_ACCOUNT}</p>;
+  if (tier !== "paid" || !token) return <p className="py-6 text-center text-xs text-muted-foreground">{NEEDS_ACCOUNT}</p>;
   if (!planIncludes(user, "citationCheck")) return <UpgradePrompt feature="Citation checking" />;
 
   return <CitationsContent token={token} />;
@@ -105,23 +105,23 @@ function CitationsContent({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-500">Checks the selected text, or the whole {host.noun} when nothing is selected.</p>
+      <p className="text-xs text-muted-foreground">Checks the selected text, or the whole {host.noun} when nothing is selected.</p>
       <button
         type="button"
         onClick={() => void handleCheck()}
         disabled={checking}
-        className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {checking ? "Checking..." : "Check citations"}
       </button>
 
       {error && (
-        <p className="text-xs text-red-600">
+        <p className="text-xs text-destructive">
           {error}
           {upsell && planLimit && (
             <>
               {" "}
-              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
                 See plans
               </a>
             </>
@@ -131,12 +131,12 @@ function CitationsContent({ token }: { token: string }) {
 
       {findings && (
         <div className="space-y-2">
-          <p role="status" className="text-xs text-gray-600">{summarise(findings)}</p>
+          <p role="status" className="text-xs text-muted-foreground">{summarise(findings)}</p>
           <ul className="space-y-1.5">
             {findings.map((finding, i) => (
-              <li key={`${finding.citation}-${i}`} className="rounded border border-gray-200 px-2 py-1.5 text-xs">
+              <li key={`${finding.citation}-${i}`} className="rounded border border-border px-2 py-1.5 text-xs">
                 <div className="flex items-start justify-between gap-2">
-                  <span className="font-medium text-gray-800">{finding.citation}</span>
+                  <span className="font-medium text-foreground">{finding.citation}</span>
                   <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium ${STATUS_STYLES[finding.status]}`}>
                     {STATUS_LABELS[finding.status]}
                   </span>
@@ -147,18 +147,18 @@ function CitationsContent({ token }: { token: string }) {
                       type="button"
                       onClick={() => void handleShow(select, finding.citation)}
                       aria-label={`Show ${finding.citation} in the document`}
-                      className="text-blue-600 hover:underline"
+                      className="text-link hover:underline"
                     >
                       Show in document
                     </button>
                   )}
                   {isWebAddress(finding.sourceUrl) && (
-                    <a href={finding.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`Source for ${finding.citation}`} className="text-blue-600 hover:underline">
+                    <a href={finding.sourceUrl} target="_blank" rel="noopener noreferrer" aria-label={`Source for ${finding.citation}`} className="text-link hover:underline">
                       Source
                     </a>
                   )}
                 </div>
-                {missing === finding.citation && <p className="mt-1 text-gray-500">{NOT_IN_DOCUMENT}</p>}
+                {missing === finding.citation && <p className="mt-1 text-muted-foreground">{NOT_IN_DOCUMENT}</p>}
               </li>
             ))}
           </ul>

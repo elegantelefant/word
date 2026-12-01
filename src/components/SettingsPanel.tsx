@@ -25,9 +25,9 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center justify-between border-b border-gray-200 px-3 py-2.5">
-        <span className="text-sm font-semibold text-gray-800">Settings</span>
-        <button onClick={onClose} className="rounded p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600" aria-label="Close">
+      <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+        <span className="text-sm font-semibold text-foreground">Settings</span>
+        <button onClick={onClose} className="rounded p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground" aria-label="Close">
           <XIcon />
         </button>
       </div>
@@ -35,11 +35,11 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
       <div className="flex-1 space-y-5 overflow-y-auto p-3">
         {/* Account section */}
         {tier === "paid" && user && (
-          <section className="rounded-lg border border-gray-100 bg-gray-50 p-3">
-            <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Account</h4>
-            <p className="text-sm font-medium text-gray-700">{user.user.name}</p>
-            {user.org && <p className="text-xs text-gray-500">{user.org.name}</p>}
-            <button onClick={logout} className="mt-2.5 text-xs text-red-500 transition-colors hover:text-red-700">
+          <section className="rounded-lg border border-border bg-card p-3">
+            <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Account</h4>
+            <p className="text-sm font-medium text-foreground">{user.user.name}</p>
+            {user.org && <p className="text-xs text-muted-foreground">{user.org.name}</p>}
+            <button onClick={logout} className="mt-2.5 text-xs text-destructive/80 transition-colors hover:text-destructive">
               Sign out
             </button>
           </section>
@@ -48,34 +48,34 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         {/* BYOK section — only for free tier */}
         {tier === "free" && (
           <section>
-            <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">API Key (BYOK)</h4>
+            <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">API Key (BYOK)</h4>
             <div className="relative">
               <input
                 type={keyVisible ? "text" : "password"}
                 value={settings.apiKey}
                 onChange={(e) => updateSettings({ apiKey: e.target.value })}
                 placeholder="AIza..."
-                className="w-full rounded-md border border-gray-200 bg-white px-2.5 py-2 pr-12 text-xs transition-colors focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-100"
+                className="w-full rounded-md border border-border bg-card px-2.5 py-2 pr-12 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
               />
               <button
                 onClick={() => setKeyVisible(!keyVisible)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-[10px] text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-600"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label={keyVisible ? "Hide key" : "Show key"}
               >
                 {keyVisible ? "Hide" : "Show"}
               </button>
             </div>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-gray-400">
+            <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
               Get a free key from{" "}
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="text-blue-500 hover:underline">
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="text-link hover:underline">
                 Google AI Studio
               </a>
               . Stored in this browser. When you review or draft for free, your API key and document content are sent to Google Gemini.
             </p>
-            <p className="mt-1 text-[11px] leading-relaxed text-gray-400">
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               Outside the EEA, Switzerland and UK, Google uses prompts and responses sent with unpaid keys to improve its
               products, and human reviewers may read them (
-              <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener" className="text-blue-500 hover:underline">
+              <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener" className="text-link hover:underline">
                 Gemini API terms
               </a>
               ). Use a paid-tier key for client work.
@@ -86,11 +86,11 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
         {/* Model selection — only for free tier */}
         {tier === "free" && (
           <section>
-            <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Model</h4>
+            <h4 className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Model</h4>
             <select
               value={settings.model}
               onChange={(e) => updateSettings({ model: e.target.value })}
-              className="w-full rounded-md border border-gray-200 bg-white px-2.5 py-2 text-xs transition-colors focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-100"
+              className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
             >
               {GEMINI_MODELS.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -103,27 +103,27 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
 
         {/* Sign in for free users */}
         {tier === "free" && (
-          <section className="border-t border-gray-100 pt-4">
+          <section className="border-t border-border pt-4">
             {error && (
-              <p role="status" className="mb-2.5 text-xs text-red-600">
+              <p role="status" className="mb-2.5 text-xs text-destructive">
                 {error}{" "}
-                <button onClick={() => void login(getSavedToken() ?? undefined)} className="underline hover:text-red-800">
+                <button onClick={() => void login(getSavedToken() ?? undefined)} className="underline hover:text-destructive">
                   Try again
                 </button>
               </p>
             )}
-            <p className="mb-2.5 text-xs leading-relaxed text-gray-500">Have an Elefant account? Sign in for full features.</p>
+            <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">Have an Elefant account? Sign in for full features.</p>
             <button
               onClick={signIn}
-              className="w-full rounded-md bg-blue-600 px-3 py-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-blue-700"
+              className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90"
             >
               Sign in to Elefant
             </button>
-            {signInFailed && <p role="alert" className="mt-2 text-xs text-red-600">Sign-in didn't finish. Try again.</p>}
+            {signInFailed && <p role="alert" className="mt-2 text-xs text-destructive">Sign-in didn't finish. Try again.</p>}
           </section>
         )}
 
-        <p className="flex gap-3 border-t border-gray-100 pt-3 text-[11px]">
+        <p className="flex gap-3 border-t border-border pt-3 text-[11px]">
           <PolicyLinks />
         </p>
       </div>

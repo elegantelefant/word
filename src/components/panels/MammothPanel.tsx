@@ -35,12 +35,12 @@ const PRIORITIES: { value: RequestPriority; label: string }[] = [
 ];
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: "bg-gray-100 text-gray-600",
-  pending: "bg-yellow-100 text-yellow-700",
-  in_progress: "bg-blue-100 text-blue-700",
-  completed: "bg-green-100 text-green-700",
-  failed: "bg-red-100 text-red-700",
-  cancelled: "bg-gray-100 text-gray-500",
+  draft: "bg-muted text-muted-foreground",
+  pending: "bg-warning/15 text-warning",
+  in_progress: "bg-info/15 text-info",
+  completed: "bg-success/15 text-success",
+  failed: "bg-destructive/15 text-destructive",
+  cancelled: "bg-muted text-muted-foreground",
 };
 
 export function MammothPanel({ active = true }: { active?: boolean }) {
@@ -87,7 +87,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
         <button
           onClick={() => setView("list")}
           className={`rounded px-2 py-1 text-xs font-medium ${
-            view === "list" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+            view === "list" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
           }`}
         >
           Requests
@@ -96,7 +96,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
           <button
             onClick={() => setView("create")}
             className={`rounded px-2 py-1 text-xs font-medium ${
-              view === "create" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+              view === "create" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
             }`}
           >
             + New
@@ -107,14 +107,14 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
           onClick={() => void refresh()}
           disabled={loading}
           aria-label="Refresh requests"
-          className="ml-auto rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+          className="ml-auto rounded px-2 py-1 text-xs font-medium text-link hover:bg-accent/10 disabled:opacity-50"
         >
           {loading ? "Refreshing..." : "Refresh"}
         </button>
       </div>
 
-      {!canLodge && <p className="text-xs text-gray-500">{MAMMOTH_NOT_ENABLED}</p>}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {!canLodge && <p className="text-xs text-muted-foreground">{MAMMOTH_NOT_ENABLED}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {canLodge && view === "create" ? (
         <CreateForm
@@ -177,14 +177,14 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Request title..."
-        className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+        className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
       <div className="flex gap-2">
         <select
           value={requestType}
           onChange={(e) => setRequestType(e.target.value as RequestType)}
-          className="flex-1 rounded border border-gray-300 px-2 py-1.5 text-xs"
+          className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {REQUEST_TYPES.map((t) => (
             <option key={t.value} value={t.value}>{t.label}</option>
@@ -193,7 +193,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         <select
           value={priority}
           onChange={(e) => setPriority(e.target.value as RequestPriority)}
-          className="flex-1 rounded border border-gray-300 px-2 py-1.5 text-xs"
+          className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {PRIORITIES.map((p) => (
             <option key={p.value} value={p.value}>{p.label}</option>
@@ -206,22 +206,22 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         onChange={(e) => setDescription(e.target.value)}
         placeholder="Description / context..."
         rows={4}
-        className="w-full resize-none rounded border border-gray-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+        className="w-full resize-none rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
       <button
         onClick={attachSelection}
-        className="text-xs text-blue-600 hover:underline"
+        className="text-xs text-link hover:underline"
       >
         Attach selected text from document
       </button>
 
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       <button
         onClick={handleSubmit}
         disabled={submitting}
-        className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {submitting ? "Creating..." : "Create Request"}
       </button>
@@ -246,28 +246,28 @@ function RequestList({ requests, loading, onError }: {
     }
   }
 
-  if (loading) return <p className="text-xs text-gray-400">Loading requests...</p>;
+  if (loading) return <p className="text-xs text-muted-foreground">Loading requests...</p>;
 
   if (requests.length === 0) {
-    return <p className="py-4 text-center text-xs text-gray-400">No legal requests yet.</p>;
+    return <p className="py-4 text-center text-xs text-muted-foreground">No legal requests yet.</p>;
   }
 
   return (
     <div className="space-y-2">
       {requests.map((req) => (
-        <div key={req.id} className="rounded border border-gray-200 p-2">
+        <div key={req.id} className="rounded border border-border p-2">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-gray-700">{req.title}</span>
-            <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[req.status] ?? "bg-gray-100"}`}>
+            <span className="text-xs font-medium text-foreground">{req.title}</span>
+            <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[req.status] ?? "bg-muted"}`}>
               {req.status}
             </span>
           </div>
-          <div className="mt-1 flex gap-2 text-[10px] text-gray-400">
+          <div className="mt-1 flex gap-2 text-[10px] text-muted-foreground">
             <span>{req.requestType}</span>
             <span>{req.priority}</span>
           </div>
           {req.description && (
-            <p className="mt-1 line-clamp-2 text-xs text-gray-500">{req.description}</p>
+            <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{req.description}</p>
           )}
           {req.status === "completed" && req.result?.output && (
             <div className="mt-2 space-y-2">
@@ -275,17 +275,17 @@ function RequestList({ requests, loading, onError }: {
                 type="button"
                 onClick={() => setExpanded(expanded === req.id ? null : req.id)}
                 aria-expanded={expanded === req.id}
-                className="text-xs text-blue-600 hover:underline"
+                className="text-xs text-link hover:underline"
               >
                 View result
               </button>
               {expanded === req.id && (
                 <div className="space-y-2">
-                  <p className="whitespace-pre-wrap text-xs text-gray-700">{req.result.output}</p>
+                  <p className="whitespace-pre-wrap text-xs text-foreground">{req.result.output}</p>
                   <button
                     type="button"
                     onClick={() => void handleInsert(req.result!.output!)}
-                    className="rounded bg-blue-50 px-2 py-1 text-xs text-blue-700 hover:bg-blue-100"
+                    className="rounded bg-accent/10 px-2 py-1 text-xs text-link hover:bg-accent/15"
                   >
                     Insert at cursor
                   </button>

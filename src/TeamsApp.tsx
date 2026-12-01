@@ -47,21 +47,21 @@ export function TeamsApp({ upsell = true }: { upsell?: boolean }) {
             ) : (
               <>
                 {/* Teams already shows the app's name and icon above the tab, so no logo here. */}
-                <header className="flex items-center justify-end border-b border-gray-200 px-3 py-2.5">
+                <header className="flex items-center justify-end border-b border-border px-3 py-2.5">
                   <button
                     onClick={openSettings}
-                    className="rounded px-2 py-1 text-xs text-gray-500 transition-colors hover:bg-gray-100 hover:text-gray-700"
+                    className="rounded px-2 py-1 text-xs text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
                     {auth.tier === "paid" ? "Settings" : "Settings & sign in"}
                   </button>
                 </header>
                 <main className="flex-1 space-y-3 overflow-y-auto p-3">
                   <PastedReviewPanel />
-                  <div className="border-t border-gray-200 pt-3">
+                  <div className="border-t border-border pt-3">
                     <ClauseDrafting copy />
                   </div>
                   {!auth.token && !auth.loading && (
-                    <p className="text-[11px] text-gray-500">
+                    <p className="text-[11px] text-muted-foreground">
                       No Elefant account?{" "}
                       <PopOutLink href={SIGN_UP_URL}>Sign up</PopOutLink>
                     </p>

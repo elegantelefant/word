@@ -70,7 +70,7 @@ describe("App", () => {
     render(<App />);
     const mammothTab = screen.getByRole("button", { name: /Mammoth/ });
     fireEvent.click(mammothTab);
-    expect(mammothTab).toHaveClass("border-blue-600");
+    expect(mammothTab).toHaveClass("border-ring");
     expect(screen.getByText(/^Mammoth comes with Elefant.s paid plans\./)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Analysis/ })).not.toBeInTheDocument();
   });
@@ -130,7 +130,7 @@ describe("App", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
     expect(await screen.findByText("Liability is unlimited.")).toBeInTheDocument();
-    expect(screen.getByText("liability")).toHaveClass("bg-gray-100");
+    expect(screen.getByText("liability")).toHaveClass("bg-muted");
     expect(screen.getByText("high")).toBeInTheDocument();
     expect(screen.getByText('"Section 7.2"')).toBeInTheDocument();
     expect(screen.getByText("contract.docx")).toBeInTheDocument();

@@ -78,7 +78,7 @@ function FreeClauses() {
     <div className="space-y-3">
       <ClauseDrafting />
       {upsell && !token && (
-        <p className="text-xs text-gray-500">Signed in, Elefant drafts with its own models. Paid plans add your clause library.</p>
+        <p className="text-xs text-muted-foreground">Signed in, Elefant drafts with its own models. Paid plans add your clause library.</p>
       )}
       <UpgradePrompt feature="Clause search" />
     </div>
@@ -193,7 +193,7 @@ function ClausesContent({
           onClick={() => void refreshAll()}
           disabled={loading}
           aria-label="Refresh clauses"
-          className="rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+          className="rounded px-2 py-1 text-xs font-medium text-link hover:bg-accent/10 disabled:opacity-50"
         >
           {loading ? "Refreshing..." : "Refresh"}
         </button>
@@ -204,7 +204,7 @@ function ClausesContent({
         <select
           value={activeDb ?? ""}
           onChange={(e) => setActiveDb(e.target.value)}
-          className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+          className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
         >
           {databases.map((db) => (
             <option key={db.id} value={db.id}>
@@ -218,7 +218,7 @@ function ClausesContent({
         type="button"
         onClick={() => void handleSuggest()}
         disabled={loading || !activeDb}
-        className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         Suggest from selection
       </button>
@@ -229,35 +229,35 @@ function ClausesContent({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search clauses..."
-        className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+        className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
-      {loading && <p className="text-xs text-gray-400">Loading clauses...</p>}
-      {databasesError && <p className="text-xs text-red-600">{databasesError}</p>}
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {loading && <p className="text-xs text-muted-foreground">Loading clauses...</p>}
+      {databasesError && <p className="text-xs text-destructive">{databasesError}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {/* Results */}
       <div className="space-y-2">
         {filtered.map((clause) => (
-          <div key={clause.id} className="rounded border border-gray-200 p-2">
+          <div key={clause.id} className="rounded border border-border p-2">
             <button
               onClick={() => setExpanded(expanded === clause.id ? null : clause.id)}
               className="flex w-full items-center justify-between text-left"
             >
-              <span className="text-xs font-medium text-gray-700">{clause.name}</span>
-              <span className="text-[10px] text-gray-400">{expanded === clause.id ? "−" : "+"}</span>
+              <span className="text-xs font-medium text-foreground">{clause.name}</span>
+              <span className="text-[10px] text-muted-foreground">{expanded === clause.id ? "−" : "+"}</span>
             </button>
             {clause.category && (
-              <span className="mt-0.5 inline-block rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-500">
+              <span className="mt-0.5 inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">
                 {clause.category}
               </span>
             )}
             {expanded === clause.id && (
               <div className="mt-2 space-y-1.5">
-                <p className="whitespace-pre-wrap text-xs text-gray-600">{clause.content}</p>
+                <p className="whitespace-pre-wrap text-xs text-muted-foreground">{clause.content}</p>
                 <button
                   onClick={() => handleInsert(clause.content)}
-                  className="rounded bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+                  className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium text-link hover:bg-accent/15"
                 >
                   Insert into document
                 </button>
@@ -266,7 +266,7 @@ function ClausesContent({
           </div>
         ))}
         {!loading && filtered.length === 0 && (
-          <p className="py-4 text-center text-xs text-gray-400">
+          <p className="py-4 text-center text-xs text-muted-foreground">
             {search ? "No matching clauses." : "No clauses in this database."}
           </p>
         )}
