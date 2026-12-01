@@ -1,0 +1,99 @@
+/* ABOUTME: The web app's design tokens (colours light and dark, radius, font), copied value for value. */
+/* ABOUTME: Source: elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css; agent_tests/design-tokens.test.ts pins them. */
+
+/* DM Sans latin, variable 400-700, self-hosted so the CSP's default-src 'self' covers it (licence: DMSans-OFL.txt). */
+@font-face {
+  font-family: 'DM Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./assets/fonts/DMSans-latin.woff2") format("woff2");
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-link: var(--link);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-success: var(--success);
+  --color-info: var(--info);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --font-body: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+:root {
+  --background: #F7FBFC;
+  --foreground: #132C35;
+  --card: #ffffff;
+  --card-foreground: #132C35;
+  --primary: #030213;
+  --primary-foreground: #F7FBFC;
+  --link: #030213;
+  --muted: #D5E6EB;
+  --muted-foreground: #1F3C46;
+  --accent: #166D7E;
+  --accent-foreground: #E9FBFF;
+  --destructive: #984637;
+  --destructive-foreground: #FDF8F8;
+  --warning: #B45309;
+  --success: #1F7656;
+  --info: #236A8E;
+  --border: #B7D1D9;
+  --input: #C6DDE4;
+  --ring: #030213;
+  --radius: 0.75rem;
+}
+
+/* The web app follows the OS theme (nuxt.config.ts colorMode preference 'system'); so does the pane. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #08141A;
+    --foreground: #E3F3F8;
+    --card: #0F1F27;
+    --card-foreground: #E3F3F8;
+    --primary: #030213;
+    --primary-foreground: #F7FBFC;
+    --link: #7E82C4;
+    --muted: #132630;
+    --muted-foreground: #BBD8E2;
+    --accent: #49C2E2;
+    --accent-foreground: #041015;
+    --destructive: #F06A5C;
+    --destructive-foreground: #041015;
+    --warning: #FBBF24;
+    --success: #7CC4A0;
+    --info: #6FB0DC;
+    --border: rgba(227, 243, 248, 0.1);
+    --input: #1B4151;
+    --ring: #7E82C4;
+    color-scheme: dark;
+  }
+}
+
+/* Bare `border` and focus outlines follow the tokens, as in the web app (main.css:26-32, theme.css:764-767). */
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border, currentColor);
+    outline-color: var(--color-ring);
+  }
+}
