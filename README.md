@@ -86,12 +86,20 @@ Without Terminal:
 ### Outlook
 
 1. Download the [Outlook manifest](https://addin.elefant.legal/manifest-outlook-download.xml).
-2. In Outlook, open **Get Add-ins** → **My add-ins** → **Add a custom add-in** → **Add from file**.
-3. Select the downloaded `manifest-outlook.xml`.
+2. In a browser, go to https://aka.ms/olksideload. Outlook on the web opens, then the Add-Ins for Outlook dialog appears.
+3. Select My add-ins. Under Custom Addins, select Add a custom add-in → Add from File, then choose the downloaded `manifest-outlook.xml`. The add-in also appears in Outlook on Windows and Mac.
 
 Administrators deploying through the Microsoft 365 admin centre can use the manifest URL `https://addin.elefant.legal/manifest-outlook.xml`.
 
 For detailed platform-specific instructions, see the [user installation guide](agent_docs/2026-03-05-user-install-guide.md).
+
+### Microsoft Teams
+
+Elefant also runs as a personal tab in Microsoft Teams. Build the app package with `pnpm teams:package`, which writes `teams/dist/elefant-teams-<version>.zip`. In Teams, select Apps → Manage your apps → Upload an app → Upload a custom app, then choose the zip. Your organisation must allow custom app uploads.
+
+## Versions
+
+The version is shown at the bottom of the task pane, for example v0.1.0. Please quote it in bug reports. Each manifest file has its own version number, which changes only when that manifest changes.
 
 ## Privacy and data handling
 
