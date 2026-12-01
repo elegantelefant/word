@@ -100,7 +100,7 @@ function AnalysisContent({ token }: { token: string }) {
       <button
         onClick={handleAnalyze}
         disabled={status === "running"}
-        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {status === "running" ? "Analyzing..." : "Run Full Analysis"}
       </button>

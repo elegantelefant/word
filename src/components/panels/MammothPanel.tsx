@@ -36,9 +36,9 @@ const PRIORITIES: { value: RequestPriority; label: string }[] = [
 
 const STATUS_COLORS: Record<string, string> = {
   draft: "bg-muted text-muted-foreground",
-  pending: "bg-warning/15 text-warning",
+  pending: "bg-warning/15 text-foreground",
   in_progress: "bg-info/15 text-info",
-  completed: "bg-success/15 text-success",
+  completed: "bg-success/10 text-success",
   failed: "bg-destructive/15 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
 };
@@ -221,7 +221,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
       <button
         onClick={handleSubmit}
         disabled={submitting}
-        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {submitting ? "Creating..." : "Create Request"}
       </button>

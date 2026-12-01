@@ -54,8 +54,8 @@ type Scope = "selection" | "document";
 // closed enum — known values get a color, anything else falls back to gray.
 const CATEGORY_COLORS: Record<string, string> = {
   risk: "bg-destructive/15 text-destructive",
-  ambiguity: "bg-warning/15 text-warning",
-  missing: "bg-warning/15 text-warning",
+  ambiguity: "bg-warning/15 text-foreground",
+  missing: "bg-warning/15 text-foreground",
   style: "bg-info/15 text-info",
   other: "bg-muted text-muted-foreground",
 };
@@ -175,7 +175,7 @@ export function ReviewPanel() {
       <button
         onClick={handleReview}
         disabled={loading || !canReview}
-        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? "Reviewing..." : "Review Document"}
       </button>
@@ -192,7 +192,7 @@ export function ReviewPanel() {
       {!canReview && (
         <button
           onClick={openSettings}
-          className="w-full rounded-md border border-warning/30 bg-warning/10 px-2.5 py-2 text-left text-xs text-warning transition-colors hover:bg-warning/15"
+          className="w-full rounded-md border border-warning/30 bg-warning/10 px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-warning/15"
         >
           {tier === "free"
             ? "Add your Gemini API key in Settings to get started \u2192"
@@ -283,7 +283,7 @@ function IssueCard({ issue, onInsert }: { issue: ReviewIssueView; onInsert?: (te
           {onInsert && (
             <button
               onClick={() => onInsert(suggestion)}
-              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:bg-success/15"
+              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:bg-success/15 hover:text-foreground"
             >
               Insert
             </button>

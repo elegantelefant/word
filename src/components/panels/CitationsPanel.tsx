@@ -21,7 +21,7 @@ const STATUS_LABELS: Record<CitationStatus, string> = {
 
 const STATUS_STYLES: Record<CitationStatus, string> = {
   verified: "bg-success/10 text-success",
-  mismatch: "bg-warning/10 text-warning",
+  mismatch: "bg-warning/10 text-foreground",
   hallucinated: "bg-destructive/10 text-destructive",
   uncertain: "bg-muted text-muted-foreground",
 };
@@ -110,7 +110,7 @@ function CitationsContent({ token }: { token: string }) {
         type="button"
         onClick={() => void handleCheck()}
         disabled={checking}
-        className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
+        className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {checking ? "Checking..." : "Check citations"}
       </button>

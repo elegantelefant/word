@@ -181,7 +181,7 @@ function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
     queued: "bg-muted text-muted-foreground",
     running: "bg-accent/15 text-accent",
-    completed: "bg-success/15 text-success",
+    completed: "bg-success/10 text-success",
     failed: "bg-destructive/15 text-destructive",
   };
   return (
