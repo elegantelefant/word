@@ -11,7 +11,8 @@ afterEach(() => {
   pages.splice(0).forEach((page) => page.window.close());
 });
 
-const STUCK = "Sign-in could not finish here. Close this window and try again.";
+// The approved sign-in failure string, as the pane shows it in SettingsPanel.tsx.
+const STUCK = "Sign-in didn't finish. Try again.";
 
 function load(fragment: string, context: "dialog" | "pane" | "browser" | "no ui" = "dialog") {
   const page = new JSDOM(readFileSync("public/sign-in-done.html", "utf8").replace(/<script[^>]*><\/script>/g, ""), {
@@ -111,5 +112,9 @@ describe("Office sign-in completion page", () => {
     ]);
     expect(scripts[0].parentElement?.tagName).toBe("HEAD");
     expect(scripts.every((script) => script.textContent?.trim() === "")).toBe(true);
+  });
+
+  it("shows the pane's approved sign-in failure string, word for word", () => {
+    expect(readFileSync("src/components/SettingsPanel.tsx", "utf8")).toContain(`>${STUCK}<`);
   });
 });

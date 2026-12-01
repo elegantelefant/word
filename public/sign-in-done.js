@@ -9,8 +9,10 @@
   // office.js nulls history.replaceState in Office hosts; the prototype's method still works.
   History.prototype.replaceState.call(history, null, "", location.pathname + location.search);
 
+  // Verbatim from the pane's approved sign-in failure alert in src/components/SettingsPanel.tsx.
+  const STUCK_TEXT = "Sign-in didn't finish. Try again.";
   const stuck = setTimeout(() => {
-    document.querySelector("p").textContent = "Sign-in could not finish here. Close this window and try again.";
+    document.querySelector("p").textContent = STUCK_TEXT;
   }, STUCK_AFTER_MS);
 
   if (typeof Office !== "undefined") {
