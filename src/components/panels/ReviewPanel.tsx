@@ -283,7 +283,7 @@ function IssueCard({ issue, onInsert }: { issue: ReviewIssueView; onInsert?: (te
           {onInsert && (
             <button
               onClick={() => onInsert(suggestion)}
-              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:bg-success/15 hover:text-foreground"
+              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:text-foreground"
             >
               Insert
             </button>
