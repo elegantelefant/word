@@ -1,0 +1,116 @@
+// ABOUTME: The pane's tokens file carries the web app's design tokens, light and dark, value for value.
+// ABOUTME: Expected values are copied from the monorepo at origin/dev; each list cites its file and lines.
+
+import { describe, it, expect } from "vitest";
+import { readFileSync, readdirSync } from "fs";
+import { resolve } from "path";
+
+const css = readFileSync(resolve(__dirname, "../src/tokens.css"), "utf-8");
+
+// elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:149-211 (:root)
+const LIGHT: Record<string, string> = {
+  "--background": "#F7FBFC",
+  "--foreground": "#132C35",
+  "--card": "#ffffff",
+  "--card-foreground": "#132C35",
+  "--primary": "#030213",
+  "--primary-foreground": "#F7FBFC",
+  "--link": "#030213",
+  "--muted": "#D5E6EB",
+  "--muted-foreground": "#1F3C46",
+  "--accent": "#166D7E",
+  "--accent-foreground": "#E9FBFF",
+  "--destructive": "#984637",
+  "--destructive-foreground": "#FDF8F8",
+  "--warning": "#B45309",
+  "--success": "#1F7656",
+  "--info": "#236A8E",
+  "--border": "#B7D1D9",
+  "--input": "#C6DDE4",
+  "--ring": "#030213",
+  "--radius": "0.75rem",
+};
+
+// elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:333-376 (.dark)
+const DARK: Record<string, string> = {
+  "--background": "#08141A",
+  "--foreground": "#E3F3F8",
+  "--card": "#0F1F27",
+  "--card-foreground": "#E3F3F8",
+  "--primary": "#030213",
+  "--primary-foreground": "#F7FBFC",
+  "--link": "#7E82C4",
+  "--muted": "#132630",
+  "--muted-foreground": "#BBD8E2",
+  "--accent": "#49C2E2",
+  "--accent-foreground": "#041015",
+  "--destructive": "#F06A5C",
+  "--destructive-foreground": "#041015",
+  "--warning": "#FBBF24",
+  "--success": "#7CC4A0",
+  "--info": "#6FB0DC",
+  "--border": "rgba(227, 243, 248, 0.1)",
+  "--input": "#1B4151",
+  "--ring": "#7E82C4",
+};
+
+// elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:41-44 and :61
+const THEME: Record<string, string> = {
+  "--radius-sm": "calc(var(--radius) - 4px)",
+  "--radius-md": "calc(var(--radius) - 2px)",
+  "--radius-lg": "var(--radius)",
+  "--radius-xl": "calc(var(--radius) + 4px)",
+  "--font-body": "'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+};
+
+/** The declarations of the first `selector {…}` block after `from`, as name → value. */
+function block(selector: string, from = 0): Record<string, string> {
+  const start = css.indexOf(`${selector} {`, from);
+  if (start < 0) throw new Error(`no ${selector} block in tokens.css`);
+  const body = css.slice(css.indexOf("{", start) + 1, css.indexOf("}", start));
+  return Object.fromEntries(
+    [...body.matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map(([, name, value]) => [name, value.trim()]),
+  );
+}
+
+const light = block(":root");
+const dark = block(":root", css.indexOf("@media (prefers-color-scheme: dark)"));
+const theme = block("@theme inline");
+
+describe("pane tokens equal the web app's", () => {
+  it.each(Object.entries(LIGHT))("light %s is %s", (name, value) => {
+    expect(light[name]).toBe(value);
+  });
+
+  it.each(Object.entries(DARK))("dark %s is %s", (name, value) => {
+    expect(dark[name]).toBe(value);
+  });
+
+  it.each(Object.entries(THEME))("theme %s is %s", (name, value) => {
+    expect(theme[name]).toBe(value);
+  });
+});
+
+describe("the pane uses the tokens", () => {
+  const index = readFileSync(resolve(__dirname, "../src/index.css"), "utf-8");
+
+  it("index.css imports the tokens file", () => {
+    expect(index).toContain('@import "./tokens.css";');
+  });
+
+  it("the body takes its colours and font from the tokens", () => {
+    expect(index).toMatch(/body\s*\{[^}]*font-family: var\(--font-body\);[^}]*color: var\(--foreground\);[^}]*background: var\(--background\);/);
+  });
+
+  // The web app's own rule (theme.css: "keep raw … utilities out of templates"): components name tokens, not palette shades.
+  it("no component draws with a raw palette shade or a hex colour", () => {
+    const files = readdirSync(resolve(__dirname, "../src"), { recursive: true, encoding: "utf-8" })
+      .filter((f) => f.endsWith(".tsx"));
+    const raw = files.flatMap((f) =>
+      [...readFileSync(resolve(__dirname, "../src", f), "utf-8")
+        .matchAll(/\b(?:bg|text|border|ring|fill|stroke)-(?:white|black|(?:gray|slate|blue|red|green|amber|yellow|orange)-\d{2,3})\b|#[0-9a-fA-F]{6}\b/g)]
+        .map(([m]) => `${f}: ${m}`),
+    );
+    expect(raw).toEqual([]);
+  });
+});
