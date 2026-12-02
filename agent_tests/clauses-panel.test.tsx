@@ -263,6 +263,7 @@ describe("ClausesPanel — paid tier", () => {
       expect(screen.getByRole("combobox")).toBeInTheDocument();
     });
 
+    expect(screen.getByRole("combobox", { name: "Clause Library" })).toBeInTheDocument();
     const options = [...screen.getByRole("combobox").querySelectorAll("option")];
     expect(options).toHaveLength(2);
     expect(options[0]!.textContent).toBe("Standard (10)");

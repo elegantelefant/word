@@ -216,6 +216,8 @@ describe("MammothPanel — paid tier", () => {
 
     const selects = screen.getAllByRole("combobox");
     expect(selects).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: "Request type" })).toBe(selects[0]);
+    expect(screen.getByRole("combobox", { name: "Priority" })).toBe(selects[1]);
 
     // Type selector
     const typeOptions = [...selects[0]!.querySelectorAll("option")].map((o) => o.textContent);
