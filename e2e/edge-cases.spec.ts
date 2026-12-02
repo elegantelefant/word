@@ -54,7 +54,7 @@ test.describe("State preserved across tab switches", () => {
 
     // Instructions and scope should be preserved
     await expect(page.getByPlaceholder("Review instructions")).toHaveValue("Check for liability clauses");
-    await expect(page.getByRole("button", { name: "Full Document" })).toHaveClass(/bg-blue-100/);
+    await expect(page.getByRole("button", { name: "Full Document" })).toHaveClass(/bg-accent\/15/);
   });
 });
 

@@ -344,7 +344,7 @@ describe("MammothPanel — paid tier", () => {
     await waitFor(() => expect(insertText).toHaveBeenCalledWith("First line\nSecond line"));
     vi.mocked(insertText).mockRejectedValueOnce(new Error("Insertion failed"));
     fireEvent.click(screen.getByRole("button", { name: "Insert at cursor" }));
-    expect(await screen.findByText("Insertion failed")).toHaveClass("text-red-600");
+    expect(await screen.findByText("Insertion failed")).toHaveClass("text-destructive");
   });
 });
 

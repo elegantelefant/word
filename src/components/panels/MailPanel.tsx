@@ -27,7 +27,7 @@ const SUMMARY_INSTRUCTIONS =
 const NOT_IN_MESSAGE = "Open Elefant from an email in Outlook.";
 
 export function MailPanel() {
-  if (!isMailboxReady()) return <p className="py-6 text-center text-xs text-gray-500">{NOT_IN_MESSAGE}</p>;
+  if (!isMailboxReady()) return <p className="py-6 text-center text-xs text-muted-foreground">{NOT_IN_MESSAGE}</p>;
 
   return (
     <div className="space-y-4">
@@ -131,7 +131,7 @@ function ThreadSummary() {
         type="button"
         onClick={() => void handleSummarise()}
         disabled={unavailable || summarising}
-        className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {summarising ? "Summarising..." : "Summarise this thread"}
       </button>
@@ -139,21 +139,21 @@ function ThreadSummary() {
         <button
           type="button"
           onClick={() => cancel.current?.abort()}
-          className="ml-1.5 rounded border border-gray-300 px-2 py-1 text-xs text-gray-700 hover:bg-gray-100"
+          className="ml-1.5 rounded border border-input px-2 py-1 text-xs text-foreground hover:bg-muted"
         >
           Cancel
         </button>
       )}
-      {unavailable && <p className="text-xs text-gray-500">Add your Gemini API key in Settings to summarise.</p>}
-      {note && <p className="text-xs text-gray-500">{note}</p>}
-      {summary !== null && <p role="status" className="whitespace-pre-wrap text-xs text-gray-700">{summary}</p>}
+      {unavailable && <p className="text-xs text-muted-foreground">Add your Gemini API key in Settings to summarise.</p>}
+      {note && <p className="text-xs text-muted-foreground">{note}</p>}
+      {summary !== null && <p role="status" className="whitespace-pre-wrap text-xs text-foreground">{summary}</p>}
       {error && (
-        <p className="text-xs text-red-600">
+        <p className="text-xs text-destructive">
           {error}
           {upsell && planLimit && (
             <>
               {" "}
-              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
                 See plans
               </a>
             </>

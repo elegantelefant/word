@@ -157,8 +157,8 @@ describe("FullAnalysisPanel — paid tier", () => {
     expect(screen.queryByText("Analysis complete — no issues found.")).not.toBeInTheDocument();
 
     const message = await screen.findByText("Analysis complete — no issues found.");
-    expect(message).toHaveClass("bg-gray-50", "text-gray-700");
-    expect(message).not.toHaveClass("bg-red-50", "text-red-700");
+    expect(message).toHaveClass("bg-card", "text-foreground");
+    expect(message).not.toHaveClass("bg-destructive/10", "text-destructive");
   });
 
   it.each([

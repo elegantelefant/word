@@ -7,27 +7,27 @@ export function LandingPage() {
   return (
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
       <div className="text-center">
-        <h1 className="text-xl font-semibold text-gray-800">Elefant for Word</h1>
-        <p className="mt-1 text-sm text-gray-500">
+        <h1 className="text-xl font-semibold text-foreground">Elefant for Word</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
           AI-powered legal document review, inside Microsoft Word.
         </p>
       </div>
 
-      <div className="mt-8 rounded-lg border border-gray-200 bg-gray-50 p-4">
-        <p className="text-sm text-gray-600">
+      <div className="mt-8 rounded-lg border border-border bg-card p-4">
+        <p className="text-sm text-muted-foreground">
           This page is the add-in itself &mdash; it needs to run inside Word to work.
           To install it:
         </p>
 
-        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-gray-600">
+        <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
           <li>
-            <a href="/manifest.xml" download className="font-medium text-blue-600 hover:underline">
+            <a href="/manifest.xml" download className="font-medium text-link hover:underline">
               Download manifest.xml
             </a>
           </li>
           <li>
             Open a document in{" "}
-            <a href="https://word.new" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+            <a href="https://word.new" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
               Word Online
             </a>
           </li>
@@ -37,19 +37,19 @@ export function LandingPage() {
           </li>
         </ol>
 
-        <p className="mt-3 text-xs text-gray-500">
+        <p className="mt-3 text-xs text-muted-foreground">
           The Elefant panel then appears on the right side of your document.
         </p>
       </div>
 
-      <div className="mt-4 text-center text-xs text-gray-500">
+      <div className="mt-4 text-center text-xs text-muted-foreground">
         Using desktop Word instead? Follow the steps for{" "}
-        <a href="https://github.com/elegantelefant/word#macos-desktop" target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+        <a href="https://github.com/elegantelefant/word#macos-desktop" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
           macOS
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
         , or download the installer for{" "}
-        <a href="/install-windows.bat" download className="text-blue-600 hover:underline">
+        <a href="/install-windows.bat" download className="text-link hover:underline">
           Windows
         </a>
         .

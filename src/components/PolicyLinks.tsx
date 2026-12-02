@@ -15,7 +15,7 @@ export function PolicyLinks() {
 
 function PolicyLink({ href, children }: { href: string; children: string }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-gray-500 underline hover:text-gray-700">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="text-muted-foreground underline hover:text-foreground">
       {children}
       <span className="sr-only"> (opens in a new tab)</span>
     </a>

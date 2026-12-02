@@ -27,7 +27,7 @@ test.describe("App loads and renders", () => {
     await page.goto("/");
     // Review tab in nav should have active styling
     const reviewTab = page.locator("nav").getByRole("button", { name: "Review" });
-    await expect(reviewTab).toHaveClass(/border-blue-600/);
+    await expect(reviewTab).toHaveClass(/border-ring/);
     // Review panel content should be visible (the action button is in main)
     await expect(page.locator("main").getByRole("button", { name: "Review Document" })).toBeVisible();
   });
@@ -101,13 +101,13 @@ test.describe("Review panel (free tier)", () => {
     const fullDoc = page.getByRole("button", { name: "Full Document" });
 
     // Selection starts active (blue)
-    await expect(selection).toHaveClass(/bg-blue-100/);
-    await expect(fullDoc).toHaveClass(/bg-gray-100/);
+    await expect(selection).toHaveClass(/bg-accent\/15/);
+    await expect(fullDoc).toHaveClass(/bg-muted/);
 
     // Click Full Document
     await fullDoc.click();
-    await expect(fullDoc).toHaveClass(/bg-blue-100/);
-    await expect(selection).toHaveClass(/bg-gray-100/);
+    await expect(fullDoc).toHaveClass(/bg-accent\/15/);
+    await expect(selection).toHaveClass(/bg-muted/);
   });
 
   test("review button shows error for insufficient text (outside Office)", async ({ page }) => {

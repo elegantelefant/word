@@ -22,7 +22,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
       aria-modal="true"
       aria-labelledby={title}
       aria-describedby={body}
-      className="fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-white/95 p-4"
+      className="fixed inset-0 z-30 flex items-center justify-center overflow-y-auto bg-background/95 p-4"
       onKeyDown={(event) => {
         if (event.key === "Escape") { event.preventDefault(); onCancel(); }
         if (event.key === "Tab") {
@@ -35,17 +35,17 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
       }}
     >
       <div className="max-w-xs space-y-3">
-        <h2 id={title} className="text-sm font-semibold text-gray-800">Before you send this to Google</h2>
-        <div id={body} className="space-y-3 text-xs leading-relaxed text-gray-600">
+        <h2 id={title} className="text-sm font-semibold text-foreground">Before you send this to Google</h2>
+        <div id={body} className="space-y-3 text-xs leading-relaxed text-muted-foreground">
           <p>This free review runs on your own Google Gemini key. Your key and the text you selected go straight from Word to Google, not to Elefant.</p>
           <p>
             If your key is unpaid, Google may use what you send to improve its products, and its reviewers may read it. For client work, use a{" "}
-            <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline">paid-tier key</a>.
+            <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="text-link underline">paid-tier key</a>.
           </p>
         </div>
         <div className="flex gap-2">
-          <button type="button" onClick={onAccept} className="rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700">I understand</button>
-          <button ref={cancel} type="button" onClick={onCancel} className="rounded-md border border-gray-300 px-3 py-2 text-xs text-gray-700 hover:bg-gray-100">Cancel</button>
+          <button type="button" onClick={onAccept} className="rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90">I understand</button>
+          <button ref={cancel} type="button" onClick={onCancel} className="rounded-md border border-input px-3 py-2 text-xs text-foreground hover:bg-muted">Cancel</button>
         </div>
       </div>
     </div>,

@@ -79,15 +79,15 @@ export function SendNoticeProvider({ children }: { children: ReactNode }) {
     <SendNoticeContext value={announce}>
       <div inert={!!asking} className="contents">{children}</div>
       {asking && (
-        <div role="dialog" aria-modal="true" aria-labelledby="send-notice-title" className="fixed inset-0 z-20 flex items-center justify-center bg-white/95 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="send-notice-title" className="fixed inset-0 z-20 flex items-center justify-center bg-background/95 p-4">
           <div className="max-w-xs space-y-3 text-center">
-            <h2 id="send-notice-title" className="text-sm font-semibold text-gray-800">Where your text goes</h2>
-            <p className="text-xs leading-relaxed text-gray-600">{SCREEN[asking]}</p>
+            <h2 id="send-notice-title" className="text-sm font-semibold text-foreground">Where your text goes</h2>
+            <p className="text-xs leading-relaxed text-muted-foreground">{SCREEN[asking]}</p>
             <button
               type="button"
               autoFocus
               onClick={handleContinue}
-              className="rounded-md bg-blue-600 px-4 py-2 text-xs font-medium text-white hover:bg-blue-700"
+              className="rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90"
             >
               Continue
             </button>
@@ -96,7 +96,7 @@ export function SendNoticeProvider({ children }: { children: ReactNode }) {
       )}
       {/* Always mounted, so screen readers announce the text when it arrives. */}
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-10 z-10 flex justify-center">
-        {toast && <span className="rounded-full bg-gray-800/85 px-3 py-1 text-[11px] text-white shadow-sm">{TOAST[toast]}</span>}
+        {toast && <span className="rounded-full bg-foreground/85 px-3 py-1 text-[11px] text-background shadow-sm">{TOAST[toast]}</span>}
       </div>
     </SendNoticeContext>
   );

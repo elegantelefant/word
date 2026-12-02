@@ -99,37 +99,37 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         placeholder={wording.placeholder}
         aria-label={wording.label}
         rows={3}
-        className="w-full rounded border border-gray-300 px-2 py-1.5 text-xs focus:border-blue-500 focus:outline-none"
+        className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
       <button
         type="button"
         onClick={() => void handleDraft()}
         disabled={!!unavailable || drafting || !prompt.trim()}
-        className="rounded bg-blue-600 px-2 py-1 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {drafting ? "Drafting..." : wording.action}
       </button>
-      {unavailable && <p className="text-xs text-gray-500">{unavailable}</p>}
+      {unavailable && <p className="text-xs text-muted-foreground">{unavailable}</p>}
       {drafted && (
-        <div className="space-y-1.5 rounded border border-gray-200 p-2">
-          <p className="whitespace-pre-wrap text-xs text-gray-700">{drafted}</p>
+        <div className="space-y-1.5 rounded border border-border p-2">
+          <p className="whitespace-pre-wrap text-xs text-foreground">{drafted}</p>
           <button
             type="button"
             onClick={() => void handleCopy(drafted)}
-            className="rounded bg-blue-50 px-2 py-1 text-[10px] font-medium text-blue-700 hover:bg-blue-100"
+            className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium text-link hover:bg-accent/15"
           >
             Copy
           </button>
         </div>
       )}
-      {notice && <p className="text-xs text-green-700">{notice}</p>}
+      {notice && <p className="text-xs text-success">{notice}</p>}
       {error && (
-        <p className="text-xs text-red-600">
+        <p className="text-xs text-destructive">
           {error}
           {upsell && planLimit && (
             <>
               {" "}
-              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
                 See plans
               </a>
             </>

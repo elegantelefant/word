@@ -35,14 +35,14 @@ function LocalHistory({ active }: { active: boolean }) {
 
   return (
     <div className="space-y-2">
-      <h4 className="text-xs font-semibold text-gray-600">Local History</h4>
+      <h4 className="text-xs font-semibold text-muted-foreground">Local History</h4>
       {items.map((item) => (
-        <div key={item.id} className="rounded border border-gray-200 p-2">
+        <div key={item.id} className="rounded border border-border p-2">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-gray-700">{item.type}</span>
-            <span className="text-[10px] text-gray-400">{formatDate(item.timestamp)}</span>
+            <span className="text-xs font-medium text-foreground">{item.type}</span>
+            <span className="text-[10px] text-muted-foreground">{formatDate(item.timestamp)}</span>
           </div>
-          <p className="mt-0.5 line-clamp-2 text-xs text-gray-500">{item.summary}</p>
+          <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{item.summary}</p>
         </div>
       ))}
     </div>
@@ -108,13 +108,13 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
 
   const header = (
     <div className="flex items-center justify-between">
-      <h4 className="text-xs font-semibold text-gray-600">Activity Feed</h4>
+      <h4 className="text-xs font-semibold text-muted-foreground">Activity Feed</h4>
       <button
         type="button"
         onClick={() => void refresh()}
         disabled={loading}
         aria-label="Refresh history"
-        className="rounded px-2 py-1 text-xs font-medium text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+        className="rounded px-2 py-1 text-xs font-medium text-link hover:bg-accent/10 disabled:opacity-50"
       >
         {loading ? "Refreshing..." : "Refresh"}
       </button>
@@ -126,9 +126,9 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
       <div className="space-y-2">
         {header}
         {loading ? (
-          <p className="text-xs text-gray-400">Loading history...</p>
+          <p className="text-xs text-muted-foreground">Loading history...</p>
         ) : error ? (
-          <p className="text-xs text-red-600">{error}</p>
+          <p className="text-xs text-destructive">{error}</p>
         ) : (
           <EmptyState message="No jobs found in your account." />
         )}
@@ -140,15 +140,15 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
     <div className="space-y-2">
       {header}
 
-      {error && <p className="text-xs text-red-600">{error}</p>}
+      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {jobs.map((job) => (
-        <div key={job.id} className="rounded border border-gray-200 p-2">
+        <div key={job.id} className="rounded border border-border p-2">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-gray-700">{job.type}</span>
+            <span className="text-xs font-medium text-foreground">{job.type}</span>
             <StatusBadge status={job.status} />
           </div>
-          <div className="mt-0.5 flex gap-2 text-[10px] text-gray-400">
+          <div className="mt-0.5 flex gap-2 text-[10px] text-muted-foreground">
             <span>{formatDate(job.createdAt)}</span>
             {job.query && <span className="line-clamp-1">{job.query}</span>}
           </div>
@@ -157,7 +157,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
               type="button"
               onClick={() => void openResult(job)}
               disabled={opening === job.id}
-              className="mt-2 text-xs text-blue-600 hover:underline disabled:opacity-50"
+              className="mt-2 text-xs text-link hover:underline disabled:opacity-50"
             >
               {opening === job.id ? "Opening..." : "Open"}
             </button>
@@ -167,7 +167,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
               {opened.type === "review" ? (
                 <ReviewResults result={{ ...opened.result, summary: opened.result.summary ?? "" }} onInsert={handleInsert} />
               ) : typeof opened.result.report === "string" ? (
-                <p className="whitespace-pre-wrap text-xs text-gray-700">{opened.result.report}</p>
+                <p className="whitespace-pre-wrap text-xs text-foreground">{opened.result.report}</p>
               ) : null}
             </div>
           )}
@@ -179,13 +179,13 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
 
 function StatusBadge({ status }: { status: string }) {
   const colors: Record<string, string> = {
-    queued: "bg-gray-100 text-gray-600",
-    running: "bg-blue-100 text-blue-700",
-    completed: "bg-green-100 text-green-700",
-    failed: "bg-red-100 text-red-700",
+    queued: "bg-muted text-muted-foreground",
+    running: "bg-accent/15 text-accent",
+    completed: "bg-success/10 text-success",
+    failed: "bg-destructive/15 text-destructive",
   };
   return (
-    <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${colors[status] ?? "bg-gray-100"}`}>
+    <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${colors[status] ?? "bg-muted"}`}>
       {status}
     </span>
   );
@@ -194,11 +194,11 @@ function StatusBadge({ status }: { status: string }) {
 function EmptyState({ message }: { message: string }) {
   return (
     <div className="flex flex-col items-center gap-2 py-12 text-center">
-      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#d1d5db" strokeWidth="1.5" className="mb-1">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="mb-1 text-border">
         <circle cx="12" cy="12" r="10" />
         <path d="M12 8v4l2.5 2.5" />
       </svg>
-      <p className="max-w-[200px] text-xs leading-relaxed text-gray-400">{message}</p>
+      <p className="max-w-[200px] text-xs leading-relaxed text-muted-foreground">{message}</p>
     </div>
   );
 }

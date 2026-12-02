@@ -107,14 +107,14 @@ describe("ReviewPanel — scope toggle", () => {
   it("defaults to selection scope", () => {
     renderPanel();
     const btn = screen.getByText("Selection");
-    expect(btn.className).toContain("bg-blue-100");
+    expect(btn.className).toContain("bg-accent/15");
   });
 
   it("switches to full document scope", () => {
     renderPanel();
     fireEvent.click(screen.getByText("Full Document"));
-    expect(screen.getByText("Full Document").className).toContain("bg-blue-100");
-    expect(screen.getByText("Selection").className).not.toContain("bg-blue-100");
+    expect(screen.getByText("Full Document").className).toContain("bg-accent/15");
+    expect(screen.getByText("Selection").className).not.toContain("bg-accent/15");
   });
 });
 

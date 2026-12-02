@@ -74,7 +74,7 @@ function AnalysisContent({ token }: { token: string }) {
 
   return (
     <div className="space-y-3">
-      <p className="text-xs text-gray-500">
+      <p className="text-xs text-muted-foreground">
         Run comprehensive analysis: parallel review + research on your document.
       </p>
 
@@ -82,7 +82,7 @@ function AnalysisContent({ token }: { token: string }) {
         <button
           onClick={() => setScope("selection")}
           className={`rounded px-2 py-1 text-xs font-medium ${
-            scope === "selection" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"
+            scope === "selection" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground"
           }`}
         >
           Selection
@@ -90,7 +90,7 @@ function AnalysisContent({ token }: { token: string }) {
         <button
           onClick={() => setScope("document")}
           className={`rounded px-2 py-1 text-xs font-medium ${
-            scope === "document" ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600"
+            scope === "document" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground"
           }`}
         >
           Full Document
@@ -100,15 +100,15 @@ function AnalysisContent({ token }: { token: string }) {
       <button
         onClick={handleAnalyze}
         disabled={status === "running"}
-        className="w-full rounded-md bg-blue-600 px-3 py-2 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
       >
         {status === "running" ? "Analyzing..." : "Run Full Analysis"}
       </button>
 
-      {error && <div className="rounded border border-red-200 bg-red-50 px-2 py-1.5 text-xs text-red-700">{error}</div>}
+      {error && <div className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</div>}
 
       {status === "done" && !result?.review?.issues?.length && !result?.research?.report && (
-        <p className="rounded border border-gray-200 bg-gray-50 px-2 py-1.5 text-xs text-gray-700">
+        <p className="rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
           Analysis complete — no issues found.
         </p>
       )}
@@ -116,15 +116,15 @@ function AnalysisContent({ token }: { token: string }) {
       {result && (
         <div className="space-y-3">
           {result.review && (
-            <section className="rounded border border-gray-200 p-2">
-              <h4 className="mb-1 text-xs font-semibold text-gray-600">Review Summary</h4>
+            <section className="rounded border border-border p-2">
+              <h4 className="mb-1 text-xs font-semibold text-muted-foreground">Review Summary</h4>
               <ReviewResults result={result.review} onInsert={handleInsert} />
             </section>
           )}
           {result.research && (
-            <section className="rounded border border-gray-200 p-2">
-              <h4 className="mb-1 text-xs font-semibold text-gray-600">Research Report</h4>
-              <p className="whitespace-pre-wrap text-xs text-gray-700">{result.research.report}</p>
+            <section className="rounded border border-border p-2">
+              <h4 className="mb-1 text-xs font-semibold text-muted-foreground">Research Report</h4>
+              <p className="whitespace-pre-wrap text-xs text-foreground">{result.research.report}</p>
             </section>
           )}
         </div>

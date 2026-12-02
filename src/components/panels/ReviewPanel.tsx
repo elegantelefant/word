@@ -53,15 +53,15 @@ type Scope = "selection" | "document";
 // category is a freeform string per the contract (ReviewIssueResult.category), not a
 // closed enum — known values get a color, anything else falls back to gray.
 const CATEGORY_COLORS: Record<string, string> = {
-  risk: "bg-red-100 text-red-700",
-  ambiguity: "bg-yellow-100 text-yellow-700",
-  missing: "bg-orange-100 text-orange-700",
-  style: "bg-blue-100 text-blue-700",
-  other: "bg-gray-100 text-gray-600",
+  risk: "bg-destructive/15 text-destructive",
+  ambiguity: "bg-warning/15 text-foreground",
+  missing: "bg-warning/15 text-foreground",
+  style: "bg-info/15 text-info",
+  other: "bg-muted text-muted-foreground",
 };
 
 function categoryColor(category: string): string {
-  return CATEGORY_COLORS[category] ?? "bg-gray-100 text-gray-600";
+  return CATEGORY_COLORS[category] ?? "bg-muted text-muted-foreground";
 }
 
 export function ReviewPanel() {
@@ -147,7 +147,7 @@ export function ReviewPanel() {
     <div className="space-y-3">
       {googleNotice}
       {!canReview && !result && (
-        <p className="text-xs leading-relaxed text-gray-500">
+        <p className="text-xs leading-relaxed text-muted-foreground">
           AI-powered legal document review. Select text in Word and get instant analysis of risks, ambiguities, and missing clauses.
         </p>
       )}
@@ -168,14 +168,14 @@ export function ReviewPanel() {
         onChange={(e) => setInstructions(e.target.value)}
         placeholder="Review instructions (optional)..."
         rows={2}
-        className="w-full resize-none rounded-md border border-gray-200 px-2.5 py-2 text-xs transition-colors focus:border-blue-400 focus:outline-none focus:ring-1 focus:ring-blue-100"
+        className="w-full resize-none rounded-md border border-border px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
       />
 
       {/* Review button */}
       <button
         onClick={handleReview}
         disabled={loading || !canReview}
-        className="w-full rounded-md bg-blue-600 px-3 py-2.5 text-xs font-medium text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? "Reviewing..." : "Review Document"}
       </button>
@@ -183,7 +183,7 @@ export function ReviewPanel() {
       {cancellable && (
         <button
           onClick={() => cancel.current?.abort()}
-          className="w-full rounded-md border border-gray-300 px-3 py-2 text-xs text-gray-700 transition-colors hover:bg-gray-100"
+          className="w-full rounded-md border border-input px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted"
         >
           Cancel
         </button>
@@ -192,7 +192,7 @@ export function ReviewPanel() {
       {!canReview && (
         <button
           onClick={openSettings}
-          className="w-full rounded-md border border-amber-200 bg-amber-50 px-2.5 py-2 text-left text-xs text-amber-700 transition-colors hover:bg-amber-100"
+          className="w-full rounded-md border border-warning/30 bg-warning/10 px-2.5 py-2 text-left text-xs text-foreground transition-colors hover:bg-warning/15"
         >
           {tier === "free"
             ? "Add your Gemini API key in Settings to get started \u2192"
@@ -202,13 +202,13 @@ export function ReviewPanel() {
 
       {/* Error */}
       {error && (
-        <div className="flex items-start gap-2 rounded-md border border-red-200 bg-red-50 px-2.5 py-2 text-xs text-red-700">
+        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
           <span className="flex-1">
             {error}
             {upsell && planLimit && (
               <>
                 {" "}
-                <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline">
+                <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
                   See plans
                 </a>
               </>
@@ -216,7 +216,7 @@ export function ReviewPanel() {
           </span>
           <button
             onClick={() => setError(null)}
-            className="shrink-0 text-red-400 transition-colors hover:text-red-600"
+            className="shrink-0 text-destructive/70 transition-colors hover:text-destructive"
             aria-label="Dismiss error"
           >
             &times;
@@ -234,15 +234,15 @@ export function ReviewPanel() {
 export function ReviewResults({ result, onInsert }: { result: ReviewView; onInsert?: (text: string) => void }) {
   return (
     <div className="space-y-3">
-      {result.note && <p className="text-xs text-gray-500">{result.note}</p>}
-      <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5">
-        <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-gray-400">Summary</h4>
-        <p className="text-xs leading-relaxed text-gray-700">{result.summary}</p>
+      {result.note && <p className="text-xs text-muted-foreground">{result.note}</p>}
+      <div className="rounded-md border border-border bg-card p-2.5">
+        <h4 className="mb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Summary</h4>
+        <p className="text-xs leading-relaxed text-foreground">{result.summary}</p>
       </div>
 
       {result.issues && result.issues.length > 0 && (
         <div className="space-y-2">
-          <h4 className="text-xs font-semibold text-gray-600">Issues ({result.issues.length})</h4>
+          <h4 className="text-xs font-semibold text-muted-foreground">Issues ({result.issues.length})</h4>
           {result.issues.map((issue, i) => (
             <IssueCard key={i} issue={issue} onInsert={onInsert} />
           ))}
@@ -256,34 +256,34 @@ function IssueCard({ issue, onInsert }: { issue: ReviewIssueView; onInsert?: (te
   const category = issue.category || "other";
   const suggestion = issue.suggestion;
   return (
-    <div className="rounded-md border border-gray-200 p-2.5">
+    <div className="rounded-md border border-border p-2.5">
       <div className="mb-1 flex items-start gap-1.5">
         <span className={`inline-block rounded px-1.5 py-0.5 text-[10px] font-medium ${categoryColor(category)}`}>
           {category}
         </span>
         {issue.severity && (
-          <span className="inline-block rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-500">
+          <span className="inline-block rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
             {issue.severity}
           </span>
         )}
-        <p className="flex-1 text-xs text-gray-700">{issue.description}</p>
+        <p className="flex-1 text-xs text-foreground">{issue.description}</p>
       </div>
-      {issue.clauseReference && <p className="text-[10px] italic text-gray-400">"{issue.clauseReference}"</p>}
-      {issue.explanation && <p className="mt-1 text-xs text-gray-600">{issue.explanation}</p>}
-      {issue.sourceFilename && <p className="text-[10px] text-gray-400">{issue.sourceFilename}</p>}
+      {issue.clauseReference && <p className="text-[10px] italic text-muted-foreground">"{issue.clauseReference}"</p>}
+      {issue.explanation && <p className="mt-1 text-xs text-muted-foreground">{issue.explanation}</p>}
+      {issue.sourceFilename && <p className="text-[10px] text-muted-foreground">{issue.sourceFilename}</p>}
       {/* Recommendations describe a verdict; only BYOK suggestions are insertable. */}
       {issue.recommendation && (
-        <span className="mt-1.5 inline-block rounded bg-green-50 px-1.5 py-0.5 text-[10px] font-medium uppercase text-green-700">
+        <span className="mt-1.5 inline-block rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-medium uppercase text-success">
           {issue.recommendation}
         </span>
       )}
       {suggestion && (
         <div className="mt-1.5 flex items-start gap-1">
-          <p className="flex-1 text-xs text-green-700">{suggestion}</p>
+          <p className="flex-1 text-xs text-success">{suggestion}</p>
           {onInsert && (
             <button
               onClick={() => onInsert(suggestion)}
-              className="shrink-0 rounded bg-green-50 px-1.5 py-0.5 text-[10px] text-green-700 hover:bg-green-100"
+              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:text-foreground"
             >
               Insert
             </button>
@@ -307,7 +307,7 @@ function ScopeButton({
     <button
       onClick={onClick}
       className={`rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
-        active ? "bg-blue-100 text-blue-700" : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+        active ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
       }`}
     >
       {children}
