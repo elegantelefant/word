@@ -8,6 +8,7 @@ import { OutlookApp } from "./OutlookApp";
 import { LandingPage } from "./components/LandingPage";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { chooseComponent } from "./lib/mount-decision";
+import { followOfficeTheme } from "./lib/theme";
 import "./index.css";
 
 const mount = (Component: typeof App | typeof OutlookApp | typeof LandingPage) => {
@@ -27,6 +28,7 @@ const mount = (Component: typeof App | typeof OutlookApp | typeof LandingPage) =
 // is what actually distinguishes a task pane from someone opening the URL.
 if (typeof Office !== "undefined") {
   Office.onReady((info: { host: unknown; platform: unknown }) => {
+    followOfficeTheme(Office);
     mount({ app: App, outlook: OutlookApp, landing: LandingPage }[chooseComponent(info.host, import.meta.env.DEV)]);
   });
 } else {

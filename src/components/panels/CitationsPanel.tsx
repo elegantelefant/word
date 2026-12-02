@@ -110,7 +110,7 @@ function CitationsContent({ token }: { token: string }) {
         type="button"
         onClick={() => void handleCheck()}
         disabled={checking}
-        className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {checking ? "Checking..." : "Check citations"}
       </button>

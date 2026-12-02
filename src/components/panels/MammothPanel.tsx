@@ -107,7 +107,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
           onClick={() => void refresh()}
           disabled={loading}
           aria-label="Refresh requests"
-          className="ml-auto rounded px-2 py-1 text-xs font-medium text-link hover:bg-accent/10 disabled:opacity-50"
+          className="ml-auto rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-accent/10 disabled:opacity-50"
         >
           {loading ? "Refreshing..." : "Refresh"}
         </button>
@@ -221,7 +221,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
       <button
         onClick={handleSubmit}
         disabled={submitting}
-        className="w-full rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {submitting ? "Creating..." : "Create Request"}
       </button>
@@ -285,7 +285,7 @@ function RequestList({ requests, loading, onError }: {
                   <button
                     type="button"
                     onClick={() => void handleInsert(req.result!.output!)}
-                    className="rounded bg-accent/10 px-2 py-1 text-xs text-link hover:bg-accent/15"
+                    className="rounded bg-accent/10 px-2 py-1 text-xs text-foreground hover:bg-accent/15"
                   >
                     Insert at cursor
                   </button>
