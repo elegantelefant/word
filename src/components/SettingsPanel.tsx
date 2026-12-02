@@ -7,6 +7,8 @@ import { useAuth } from "@/store/auth";
 import { GEMINI_MODELS } from "@/lib/models";
 import { getSavedToken } from "@/api/auth";
 import { PolicyLinks } from "./PolicyLinks";
+import { PopOutLink } from "./PopOutLink";
+import { useUpsell } from "@/store/upsell";
 
 interface SettingsPanelProps {
   onClose: () => void;
@@ -17,6 +19,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
   const { tier, user, error, login, logout } = useAuth();
   const [keyVisible, setKeyVisible] = useState(false);
   const [signInFailed, setSignInFailed] = useState(false);
+  const upsell = useUpsell();
 
   const signIn = () => {
     setSignInFailed(false);
@@ -67,17 +70,13 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
               Get a free key from{" "}
-              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="text-link hover:underline">
-                Google AI Studio
-              </a>
+              <PopOutLink href="https://aistudio.google.com/apikey">Google AI Studio</PopOutLink>
               . Stored in this browser. When you review or draft for free, your API key and document content are sent to Google Gemini.
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               Outside the EEA, Switzerland and UK, Google uses prompts and responses sent with unpaid keys to improve its
               products, and human reviewers may read them (
-              <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener" className="text-link hover:underline">
-                Gemini API terms
-              </a>
+              <PopOutLink href="https://ai.google.dev/gemini-api/terms">Gemini API terms</PopOutLink>
               ). Use a paid-tier key for client work.
             </p>
           </section>
@@ -112,7 +111,8 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 </button>
               </p>
             )}
-            <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">Have an Elefant account? Sign in for full features.</p>
+            {/* "Full features" is upsell, which the Teams Store bars on mobile; signing in itself is not. */}
+            {upsell && <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">Have an Elefant account? Sign in for full features.</p>}
             <button
               onClick={signIn}
               className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"

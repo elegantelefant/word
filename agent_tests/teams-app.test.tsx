@@ -3,7 +3,7 @@
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
-import { render, screen, within } from "@testing-library/react";
+import { render, screen, within, fireEvent } from "@testing-library/react";
 import { TeamsApp } from "@/TeamsApp";
 
 afterEach(() => {
@@ -29,6 +29,23 @@ describe("TeamsApp", () => {
     localStorage.setItem("elefant_token", "saved.jwt.token");
     render(<TeamsApp />);
     expect(screen.queryByRole("link", { name: /Sign up/ })).not.toBeInTheDocument();
+  });
+
+  it("offers no sign-up link on Teams mobile, where the store bars upsell", () => {
+    render(<TeamsApp upsell={false} />);
+    expect(screen.queryByRole("link", { name: /Sign up/ })).not.toBeInTheDocument();
+  });
+
+  it("does not say signing in unlocks more features on Teams mobile, yet still offers sign-in", () => {
+    render(<TeamsApp upsell={false} />);
+    fireEvent.click(screen.getByRole("button", { name: "Settings & sign in" }));
+    expect(screen.queryByText(/Sign in for full features/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sign in to Elefant" })).toBeInTheDocument();
+  });
+
+  it("shows the version at the bottom of the tab, as the README promises", () => {
+    render(<TeamsApp />);
+    expect(screen.getByText("vtest")).toBeInTheDocument();
   });
 
   it("does not repeat the app name Teams already shows above the tab", () => {

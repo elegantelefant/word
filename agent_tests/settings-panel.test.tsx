@@ -2,7 +2,8 @@
 // ABOUTME: Verifies Gemini settings, API-key data-use copy, and sign-in behavior.
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
+import { UpsellContext } from "@/store/upsell";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { SettingsContext, type SettingsContextValue } from "@/store/settings";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
@@ -205,6 +206,27 @@ describe("SettingsPanel", () => {
   });
 });
 
+describe("Teams Store rules", () => {
+  it.each(["Google AI Studio", "Gemini API terms"])("marks the %s link as leaving the app with the pop-out icon", (name) => {
+    renderSettings();
+    const link = screen.getByRole("link", { name: new RegExp(`^${name}`) });
+    expect(within(link).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
+  });
+
+  it("does not say signing in unlocks more features where upsell is off", () => {
+    render(
+      <UpsellContext value={false}>
+        <SettingsContext value={{ settings: { apiKey: "", model: "gemini-4-hydrogen" }, updateSettings: vi.fn() }}>
+          <AuthContext value={{ ...AUTH_INITIAL, login: noopAsync, logout: noop }}>
+            <SettingsPanel onClose={noop} />
+          </AuthContext>
+        </SettingsContext>
+      </UpsellContext>,
+    );
+    expect(screen.queryByText(/Sign in for full features/)).not.toBeInTheDocument();
+  });
+});
+
 describe("privacy policy and terms (#94)", () => {
   const LINKS = [
     ["Privacy policy", "https://elefant.legal/privacy-policy"],
@@ -218,6 +240,13 @@ describe("privacy policy and terms (#94)", () => {
       expect(link).toHaveAttribute("href", href);
       expect(link).toHaveAttribute("target", "_blank");
       expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    }
+  });
+
+  it("marks each policy link with the pop-out icon other external links use", () => {
+    renderSettings();
+    for (const [name] of LINKS) {
+      expect(screen.getByRole("link", { name: new RegExp(`^${name}`) }).querySelector("svg")).not.toBeNull();
     }
   });
 
