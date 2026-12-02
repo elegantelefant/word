@@ -1,5 +1,5 @@
 // ABOUTME: Tests security headers in the production nginx configuration.
-// ABOUTME: Verifies the CSP (including which hosts may frame the pages, #85) and the Word and Outlook manifest downloads (#86).
+// ABOUTME: Verifies the CSP (including which hosts may frame the pages, #85), the Word and Outlook manifest downloads (#86) and the security headers on every location (#156).
 
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -103,7 +103,8 @@ describe("manifest download (#86)", () => {
     const block = locationBlock("/manifest-download.xml");
     expect(block).toContain("alias /usr/share/nginx/html/manifest.xml;");
     expect(block).toMatch(/add_header Content-Disposition 'attachment; filename="manifest\.xml"' always;/);
-    expect(block).toContain('add_header Access-Control-Allow-Origin "*" always;');
+    // CORS comes from the server level through add_header_inherit merge (#156); a second copy breaks it.
+    expect(block).not.toContain("Access-Control-Allow-Origin");
     // The type comes from the server-level types block; a second add_header doubles it (#86).
     expect(block).not.toMatch(/add_header Content-Type/);
   });
@@ -127,7 +128,8 @@ describe("manifest download (#86)", () => {
     const block = locationBlock("/manifest-outlook-download.xml");
     expect(block).toContain("alias /usr/share/nginx/html/manifest-outlook.xml;");
     expect(block).toMatch(/add_header Content-Disposition 'attachment; filename="manifest-outlook\.xml"' always;/);
-    expect(block).toContain('add_header Access-Control-Allow-Origin "*" always;');
+    // CORS comes from the server level through add_header_inherit merge (#156); a second copy breaks it.
+    expect(block).not.toContain("Access-Control-Allow-Origin");
     expect(block).not.toMatch(/add_header Content-Type/);
   });
 
@@ -179,5 +181,31 @@ describe("supported clouds (#85, owner 17 Nov)", () => {
   it("says in the README that sovereign clouds are not supported at launch", () => {
     const readme = readFileSync(resolve(process.cwd(), "README.md"), "utf8");
     expect(readme).toContain("Elefant works in the Microsoft 365 commercial cloud. Government clouds (GCC High, DoD) and Microsoft 365 operated by 21Vianet in China are not supported.");
+  });
+});
+
+describe("security headers on every response (#156)", () => {
+  const SECURITY_HEADERS = [
+    ["Strict-Transport-Security", "max-age=31536000; includeSubDomains"],
+    ["X-Content-Type-Options", "nosniff"],
+    ["Referrer-Policy", "strict-origin-when-cross-origin"],
+    ["Permissions-Policy", "camera=(), microphone=(), geolocation=()"],
+  ] as const;
+  const serverLevel = [...activeConfig.matchAll(/^ {4}add_header (\S+) "([^"]+)" always;$/gm)].map((m) => [m[1]!, m[2]!]);
+  const locations = [...activeConfig.matchAll(/^ {4}location ([^{]+)\{\r?\n([\s\S]*?)^ {4}\}/gm)].map((m) => ({ name: m[1]!.trim(), body: m[2]! }));
+
+  it.each(SECURITY_HEADERS)("sends %s: %s once, at server level", (name, value) => {
+    expect(serverLevel.filter(([n]) => n === name)).toEqual([[name, value]]);
+  });
+
+  it("merges the server-level headers, CSP included, into every location that sets its own add_header", () => {
+    expect(activeConfig).toMatch(/^ {4}add_header_inherit merge;$/m);
+    expect(locations.filter((l) => /add_header_inherit/.test(l.body)).map((l) => l.name)).toEqual([]);
+  });
+
+  it("repeats no server-level header in a location, since merge would send it twice", () => {
+    const serverNames = new Set(serverLevel.map(([n]) => n.toLowerCase()));
+    const repeated = locations.flatMap((l) => [...l.body.matchAll(/^\s+add_header (\S+)/gm)].map((m) => m[1]!).filter((n) => serverNames.has(n.toLowerCase())).map((n) => `${l.name}: ${n}`));
+    expect(repeated).toEqual([]);
   });
 });
