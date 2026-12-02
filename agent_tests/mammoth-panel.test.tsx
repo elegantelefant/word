@@ -193,6 +193,8 @@ describe("MammothPanel — paid tier", () => {
     // Switch to create view
     fireEvent.click(screen.getByText("+ New"));
     expect(screen.getByPlaceholderText("Request title...")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Request title" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Description / context" })).toBeInTheDocument();
     expect(screen.getByText("Create Request")).toBeInTheDocument();
 
     // Switch back to list

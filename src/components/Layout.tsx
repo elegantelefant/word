@@ -50,7 +50,7 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
         </div>
       </header>
 
-      {onTabChange && <nav className="flex border-b border-border">
+      {onTabChange && <nav role="tablist" className="flex border-b border-border">
         {getTabs().map((tab) => {
           // Mammoth and citation checks depend on the plan, so their locks follow /me, not sign-in (#98, #106).
           const locked = tab.paidOnly && (tier !== "paid" || (tab.feature !== undefined && !planIncludes(user, tab.feature)));
@@ -59,6 +59,8 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
           return (
             <button
               key={tab.id}
+              role="tab"
+              aria-selected={activeTab === tab.id}
               onClick={() => !isDisabled && onTabChange(tab.id)}
               disabled={isDisabled}
               className={`flex-1 items-center justify-center px-1 py-2.5 text-[11px] font-medium transition-colors ${

@@ -387,7 +387,7 @@ describe("ClausesPanel — paid tier", () => {
       expect(screen.getByText("Indemnity")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByPlaceholderText("Search clauses..."), { target: { value: "terminate" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search clauses" }), { target: { value: "terminate" } });
 
     expect(screen.queryByText("Indemnity")).not.toBeInTheDocument();
     expect(screen.getByText("Termination")).toBeInTheDocument();

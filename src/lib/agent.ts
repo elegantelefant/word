@@ -123,7 +123,7 @@ function describeReviewError(errorCode: string | undefined, errorMessage: string
   if (errorCode === "429") {
     return "Gemini's usage limit was reached. Try again in a little while.";
   }
-  return `Gemini returned an error (code ${errorCode}). Try again.`;
+  return `Gemini returned an error${errorCode ? ` (code ${errorCode})` : ""}. Try again.`;
 }
 
 /** Runs one agent turn and returns the structured output it stored under `outputKey`. */

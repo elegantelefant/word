@@ -46,6 +46,12 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("PastedReviewPanel", () => {
+  it("names both text fields with their placeholders' words", () => {
+    renderPanel();
+    expect(screen.getByRole("textbox", { name: "Paste the text to review" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Review instructions (optional)" })).toBeInTheDocument();
+  });
+
   it("reviews the pasted text and shows the summary", async () => {
     const { reviewFree } = await import("@/api/review");
     vi.mocked(reviewFree).mockResolvedValue({
