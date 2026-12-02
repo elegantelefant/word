@@ -20,7 +20,7 @@ describe("e2e CI", () => {
     const unit = job("test");
     expect(e2e).toBeDefined();
     expect(unit).toBeDefined();
-    expect(e2e).toContain("runs-on: ubuntu-latest");
+    expect(e2e).toContain("runs-on: ubuntu-24.04");
     const setup = (text: string) => text.slice(text.indexOf("    steps:"), text.indexOf("      - run:"));
     expect(setup(e2e!)).toBe(setup(unit!));
     const commands = [...e2e!.matchAll(/^      - run: (.+)$/gm)].map((match) => match[1]);
