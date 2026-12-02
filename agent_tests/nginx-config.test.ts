@@ -209,3 +209,21 @@ describe("security headers on every response (#156)", () => {
     expect(repeated).toEqual([]);
   });
 });
+
+describe("pinned nginx image (#156)", () => {
+  const dockerfile = readFileSync(resolve(process.cwd(), "Dockerfile"), "utf8");
+  const pinned = dockerfile.match(/^FROM nginx:(\d+)\.(\d+)\.(\d+)-alpine@sha256:[0-9a-f]{64}$/m);
+
+  it("pins the base image by version and digest", () => {
+    expect(pinned).not.toBeNull();
+  });
+
+  it("pins nginx 1.29.3 or later, the first with add_header_inherit", () => {
+    const [major, minor, patch] = pinned!.slice(1).map(Number);
+    expect(major! * 1_000_000 + minor! * 1_000 + patch!).toBeGreaterThanOrEqual(1_029_003);
+  });
+
+  it("fails the build with nginx -t after the config is copied, so an nginx without add_header_inherit never ships", () => {
+    expect(dockerfile).toMatch(/^COPY nginx\.conf \/etc\/nginx\/conf\.d\/default\.conf\n(?:[\s\S]*\n)?RUN nginx -t$/m);
+  });
+});
