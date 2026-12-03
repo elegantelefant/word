@@ -177,6 +177,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Request title..."
+        aria-label="Request title"
         className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
@@ -184,6 +185,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         <select
           value={requestType}
           onChange={(e) => setRequestType(e.target.value as RequestType)}
+          aria-label="Request type"
           className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {REQUEST_TYPES.map((t) => (
@@ -193,6 +195,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         <select
           value={priority}
           onChange={(e) => setPriority(e.target.value as RequestPriority)}
+          aria-label="Priority"
           className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {PRIORITIES.map((p) => (
@@ -205,6 +208,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         placeholder="Description / context..."
+        aria-label="Description / context"
         rows={4}
         className="w-full resize-none rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />

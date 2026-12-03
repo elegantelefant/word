@@ -59,6 +59,7 @@ export function PastedReviewPanel() {
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="Paste the text to review..."
+        aria-label="Paste the text to review"
         rows={8}
         className="w-full resize-y rounded-md border border-border px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
       />
@@ -67,6 +68,7 @@ export function PastedReviewPanel() {
         value={instructions}
         onChange={(e) => setInstructions(e.target.value)}
         placeholder="Review instructions (optional)..."
+        aria-label="Review instructions (optional)"
         rows={2}
         className="w-full resize-none rounded-md border border-border px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
       />

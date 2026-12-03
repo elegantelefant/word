@@ -52,8 +52,8 @@ describe("App", () => {
     render(<App />);
     expect(screen.getByText("Elefant")).toBeInTheDocument();
     expect(screen.getByRole("main").children).toHaveLength(5);
-    expect(screen.getByRole("button", { name: /History/ })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Analysis/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /History/ })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Analysis/ })).not.toBeInTheDocument();
     // Review tab and Review Document button both exist
     expect(screen.getByText("Review Document")).toBeInTheDocument();
   });
@@ -62,31 +62,31 @@ describe("App", () => {
     vi.stubEnv("VITE_FULL_ANALYSIS", "true");
     render(<App />);
 
-    expect(screen.getByRole("button", { name: /Analysis/ })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Analysis/ })).toBeInTheDocument();
     expect(screen.getByRole("main").children).toHaveLength(6);
   });
 
   it("opens a paid-only tab for free tier to one quiet line (#97)", () => {
     render(<App />);
-    const mammothTab = screen.getByRole("button", { name: /Mammoth/ });
+    const mammothTab = screen.getByRole("tab", { name: /Mammoth/ });
     fireEvent.click(mammothTab);
     expect(mammothTab).toHaveClass("border-ring");
     expect(screen.getByText(/^Mammoth comes with Elefant.s paid plans\./)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: /Analysis/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: /Analysis/ })).not.toBeInTheDocument();
   });
 
   it("keeps free tabs enabled", () => {
     render(<App />);
-    const nav = screen.getByRole("navigation");
-    const historyTab = within(nav).getByRole("button", { name: /History/ });
-    const reviewTab = within(nav).getByRole("button", { name: /Review/ });
+    const nav = screen.getByRole("tablist");
+    const historyTab = within(nav).getByRole("tab", { name: /History/ });
+    const reviewTab = within(nav).getByRole("tab", { name: /Review/ });
     expect(reviewTab).toBeEnabled();
     expect(historyTab).toBeEnabled();
   });
 
   it("switches to History tab", () => {
     render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: /History/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /History/ }));
     expect(screen.getByText(/review history/i)).toBeInTheDocument();
   });
 
@@ -185,9 +185,9 @@ describe("App", () => {
       );
 
     render(<App />);
-    const navigation = screen.getByRole("navigation");
+    const navigation = screen.getByRole("tablist");
     fireEvent.click(
-      within(navigation).getByRole("button", { name: /^Clauses$/ }),
+      within(navigation).getByRole("tab", { name: /^Clauses$/ }),
     );
 
     await waitFor(() => {
@@ -195,11 +195,11 @@ describe("App", () => {
     });
 
     fireEvent.click(
-      within(navigation).getByRole("button", { name: /^Review$/ }),
+      within(navigation).getByRole("tab", { name: /^Review$/ }),
     );
 
     fireEvent.click(
-      within(navigation).getByRole("button", { name: /^Clauses$/ }),
+      within(navigation).getByRole("tab", { name: /^Clauses$/ }),
     );
     await waitFor(() => {
       expect(screen.getByText("Refreshed Clause")).toBeInTheDocument();
@@ -213,7 +213,7 @@ describe("App with upsell off (#97, Teams on mobile)", () => {
   it("opens a paid-only tab without any plans mention or pricing link", async () => {
     const { UpsellContext } = await import("@/store/upsell");
     const { container } = render(<UpsellContext value={false}><App /></UpsellContext>);
-    fireEvent.click(screen.getByRole("button", { name: /Mammoth/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Mammoth/ }));
     expect(container.querySelector('a[href="https://elefant.legal/pricing"]')).toBeNull();
     expect(container.textContent).not.toMatch(/paid plans/i);
   });

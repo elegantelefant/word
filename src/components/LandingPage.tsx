@@ -4,7 +4,9 @@
 import { PolicyLinks } from "./PolicyLinks";
 
 export function LandingPage() {
+  // The root clips overflow for the task pane, so this page scrolls itself.
   return (
+    <div className="h-full overflow-y-auto">
     <div className="mx-auto flex min-h-screen max-w-md flex-col justify-center px-6 py-12">
       <div className="text-center">
         <h1 className="text-xl font-semibold text-foreground">Elefant for Word</h1>
@@ -21,13 +23,13 @@ export function LandingPage() {
 
         <ol className="mt-3 list-decimal space-y-2 pl-5 text-sm text-muted-foreground">
           <li>
-            <a href="/manifest.xml" download className="font-medium text-link hover:underline">
+            <a href="/manifest-download.xml" download className="font-medium text-link underline underline-offset-4 hover:text-link/80">
               Download manifest.xml
             </a>
           </li>
           <li>
             Open a document in{" "}
-            <a href="https://word.new" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+            <a href="https://word.new" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
               Word Online
             </a>
           </li>
@@ -44,12 +46,12 @@ export function LandingPage() {
 
       <div className="mt-4 text-center text-xs text-muted-foreground">
         Using desktop Word instead? Follow the steps for{" "}
-        <a href="https://github.com/elegantelefant/word#macos-desktop" target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+        <a href="https://github.com/elegantelefant/word#macos-desktop" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
           macOS
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
         , or download the installer for{" "}
-        <a href="/install-windows.bat" download className="text-link hover:underline">
+        <a href="/install-windows.bat" download className="text-link underline underline-offset-4 hover:text-link/80">
           Windows
         </a>
         .
@@ -57,6 +59,7 @@ export function LandingPage() {
       <footer className="mt-4 flex justify-center gap-3 text-xs">
         <PolicyLinks />
       </footer>
+    </div>
     </div>
   );
 }

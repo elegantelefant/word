@@ -263,6 +263,7 @@ describe("ClausesPanel — paid tier", () => {
       expect(screen.getByRole("combobox")).toBeInTheDocument();
     });
 
+    expect(screen.getByRole("combobox", { name: "Clause Library" })).toBeInTheDocument();
     const options = [...screen.getByRole("combobox").querySelectorAll("option")];
     expect(options).toHaveLength(2);
     expect(options[0]!.textContent).toBe("Standard (10)");
@@ -387,7 +388,7 @@ describe("ClausesPanel — paid tier", () => {
       expect(screen.getByText("Indemnity")).toBeInTheDocument();
     });
 
-    fireEvent.change(screen.getByPlaceholderText("Search clauses..."), { target: { value: "terminate" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Search clauses" }), { target: { value: "terminate" } });
 
     expect(screen.queryByText("Indemnity")).not.toBeInTheDocument();
     expect(screen.getByText("Termination")).toBeInTheDocument();

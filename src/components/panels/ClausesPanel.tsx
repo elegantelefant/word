@@ -204,6 +204,7 @@ function ClausesContent({
         <select
           value={activeDb ?? ""}
           onChange={(e) => setActiveDb(e.target.value)}
+          aria-label="Clause Library"
           className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
         >
           {databases.map((db) => (
@@ -229,6 +230,7 @@ function ClausesContent({
         value={search}
         onChange={(e) => setSearch(e.target.value)}
         placeholder="Search clauses..."
+        aria-label="Search clauses"
         className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 

@@ -193,6 +193,8 @@ describe("MammothPanel — paid tier", () => {
     // Switch to create view
     fireEvent.click(screen.getByText("+ New"));
     expect(screen.getByPlaceholderText("Request title...")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Request title" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Description / context" })).toBeInTheDocument();
     expect(screen.getByText("Create Request")).toBeInTheDocument();
 
     // Switch back to list
@@ -214,6 +216,8 @@ describe("MammothPanel — paid tier", () => {
 
     const selects = screen.getAllByRole("combobox");
     expect(selects).toHaveLength(2);
+    expect(screen.getByRole("combobox", { name: "Request type" })).toBe(selects[0]);
+    expect(screen.getByRole("combobox", { name: "Priority" })).toBe(selects[1]);
 
     // Type selector
     const typeOptions = [...selects[0]!.querySelectorAll("option")].map((o) => o.textContent);
