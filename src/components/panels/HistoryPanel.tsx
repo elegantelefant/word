@@ -114,7 +114,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
         onClick={() => void refresh()}
         disabled={loading}
         aria-label="Refresh history"
-        className="rounded px-2 py-1 text-xs font-medium text-link hover:bg-accent/10 disabled:opacity-50"
+        className="rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-accent/10 disabled:opacity-50"
       >
         {loading ? "Refreshing..." : "Refresh"}
       </button>

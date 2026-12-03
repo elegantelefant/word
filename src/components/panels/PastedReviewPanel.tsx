@@ -74,7 +74,7 @@ export function PastedReviewPanel() {
       <button
         onClick={handleReview}
         disabled={loading || !canReview}
-        className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? "Reviewing..." : "Review Text"}
       </button>

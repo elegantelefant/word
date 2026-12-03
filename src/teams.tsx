@@ -6,11 +6,14 @@ import { createRoot } from "react-dom/client";
 import { TeamsApp } from "./TeamsApp";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { setClickOnlySignIn } from "./api/auth";
-import { signInWithTeams, startTeams, teamsClientType, upsellAllowed } from "./lib/teams";
+import { followTeamsTabTheme, signInWithTeams, startTeams, teamsClientType, upsellAllowed } from "./lib/teams";
 import "./index.css";
 
 void startTeams().then(async (inTeams) => {
-  if (inTeams) setClickOnlySignIn(signInWithTeams);
+  if (inTeams) {
+    setClickOnlySignIn(signInWithTeams);
+    await followTeamsTabTheme();
+  }
   const upsell = inTeams ? await upsellAllowed(teamsClientType()) : true;
   const root = document.getElementById("root");
   if (!root) throw new Error("Root element not found");

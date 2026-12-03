@@ -39,7 +39,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <h4 className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">Account</h4>
             <p className="text-sm font-medium text-foreground">{user.user.name}</p>
             {user.org && <p className="text-xs text-muted-foreground">{user.org.name}</p>}
-            <button onClick={logout} className="mt-2.5 text-xs text-destructive/80 transition-colors hover:text-destructive">
+            <button onClick={logout} className="mt-2.5 text-xs text-destructive transition-colors hover:text-foreground">
               Sign out
             </button>
           </section>
@@ -115,7 +115,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <p className="mb-2.5 text-xs leading-relaxed text-muted-foreground">Have an Elefant account? Sign in for full features.</p>
             <button
               onClick={signIn}
-              className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90"
+              className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90"
             >
               Sign in to Elefant
             </button>

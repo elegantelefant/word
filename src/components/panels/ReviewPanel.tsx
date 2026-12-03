@@ -175,7 +175,7 @@ export function ReviewPanel() {
       <button
         onClick={handleReview}
         disabled={loading || !canReview}
-        className="w-full rounded-md bg-primary px-3 py-2.5 text-xs font-medium text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
+        className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? "Reviewing..." : "Review Document"}
       </button>
@@ -216,7 +216,7 @@ export function ReviewPanel() {
           </span>
           <button
             onClick={() => setError(null)}
-            className="shrink-0 text-destructive/70 transition-colors hover:text-destructive"
+            className="shrink-0 text-destructive transition-colors hover:text-foreground"
             aria-label="Dismiss error"
           >
             &times;
