@@ -2,7 +2,7 @@
 // ABOUTME: Mocks api/account and api/auth to isolate hook state transitions.
 
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook, act, cleanup } from "@testing-library/react";
+import { renderHook, act, cleanup, screen, fireEvent } from "@testing-library/react";
 import { useAuthProvider } from "@/hooks/useAuth";
 import { getMe } from "@/api/account";
 import { getSavedToken, clearToken, openLoginDialog } from "@/api/auth";
@@ -21,7 +21,7 @@ vi.mock("@/api/auth", async (importOriginal) => ({
 
 beforeEach(() => {
   vi.restoreAllMocks();
-  vi.clearAllMocks();
+  vi.resetAllMocks();
   vi.mocked(getSavedToken).mockReturnValue(null);
 });
 
@@ -205,14 +205,14 @@ function tokenExpiringIn(milliseconds: number): string {
   return `header.${btoa(JSON.stringify({ exp: (Date.now() + milliseconds) / 1000 }))}.signature`;
 }
 
-describe("useAuthProvider token refresh", () => {
+describe("useAuthProvider click-to-reauth", () => {
   beforeEach(() => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-11-04T12:00:00Z"));
     vi.mocked(getMe).mockResolvedValue(PAID_ME);
   });
 
-  it("re-mints one minute before expiry and schedules the next token", async () => {
+  it("prompts one minute before expiry and schedules the next prompt after a click", async () => {
     const saved = tokenExpiringIn(3_600_000);
     const renewed = tokenExpiringIn(7_200_000);
     const next = tokenExpiringIn(10_800_000);
@@ -226,6 +226,8 @@ describe("useAuthProvider token refresh", () => {
     expect(result.current.token).toBe(saved);
 
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(openLoginDialog).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in again" })); });
     expect(openLoginDialog).toHaveBeenCalledTimes(1);
     expect(getMe).toHaveBeenLastCalledWith(renewed);
     expect(result.current.token).toBe(renewed);
@@ -234,11 +236,13 @@ describe("useAuthProvider token refresh", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(3_599_999); });
     expect(openLoginDialog).toHaveBeenCalledTimes(1);
     await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(openLoginDialog).toHaveBeenCalledTimes(1);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in again" })); });
     expect(openLoginDialog).toHaveBeenCalledTimes(2);
     expect(result.current.token).toBe(next);
   });
 
-  it("logs out when re-minting fails", async () => {
+  it("keeps a failed click retryable, then logs out at expiry", async () => {
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
     vi.mocked(openLoginDialog).mockRejectedValue(new Error("Login dialog was closed"));
     const { result } = renderHook(() => useAuthProvider());
@@ -246,7 +250,11 @@ describe("useAuthProvider token refresh", () => {
     expect(result.current.tier).toBe("paid");
 
     await act(async () => { await vi.advanceTimersByTimeAsync(3_540_000); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in again" })); });
     expect(openLoginDialog).toHaveBeenCalledTimes(1);
+    expect(result.current.tier).toBe("paid");
+    expect(screen.getByRole("status")).toHaveTextContent("Sign-in didn't finish.");
+    await act(async () => { await vi.advanceTimersByTimeAsync(60_000); });
     expect(clearToken).toHaveBeenCalledTimes(1);
     expect(result.current.token).toBeNull();
     expect(result.current.user).toBeNull();
@@ -269,7 +277,7 @@ describe("useAuthProvider token refresh", () => {
     expect(result.current.loading).toBe(false);
   });
 
-  it("re-mints immediately when the saved token is inside the refresh window", async () => {
+  it("prompts immediately when the saved token is inside the reauth window", async () => {
     const renewed = tokenExpiringIn(3_600_000);
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(30_000));
     vi.mocked(openLoginDialog).mockResolvedValue(renewed);
@@ -277,11 +285,13 @@ describe("useAuthProvider token refresh", () => {
     await act(async () => {});
 
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(openLoginDialog).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Sign in again" })); });
     expect(openLoginDialog).toHaveBeenCalledTimes(1);
     expect(result.current.token).toBe(renewed);
   });
 
-  it("cancels the refresh timer on logout", async () => {
+  it("cancels the expiry timers on logout", async () => {
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
     const { result } = renderHook(() => useAuthProvider());
     await act(async () => {});
@@ -292,7 +302,7 @@ describe("useAuthProvider token refresh", () => {
     expect(result.current.token).toBeNull();
   });
 
-  it("cancels the refresh timer on unmount", async () => {
+  it("cancels the expiry timers on unmount", async () => {
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
     const { unmount } = renderHook(() => useAuthProvider());
     await act(async () => {});
@@ -302,7 +312,7 @@ describe("useAuthProvider token refresh", () => {
     expect(openLoginDialog).not.toHaveBeenCalled();
   });
 
-  it("discards a refresh dialog result delivered after logout", async () => {
+  it("discards a clicked dialog result delivered after logout", async () => {
     const renewed = tokenExpiringIn(7_200_000);
     let finishDialog!: (token: string) => void;
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
@@ -310,17 +320,19 @@ describe("useAuthProvider token refresh", () => {
     const { result } = renderHook(() => useAuthProvider());
     await act(async () => {});
     await act(async () => { await vi.advanceTimersByTimeAsync(3_540_000); });
+    let pending!: Promise<void>;
+    await act(async () => { pending = result.current.login(); });
     act(() => { result.current.logout(); });
 
     // The real dialog saves its token before resolving.
     vi.mocked(getSavedToken).mockReturnValue(renewed);
-    await act(async () => { finishDialog(renewed); });
+    await act(async () => { finishDialog(renewed); await pending; });
     expect(clearToken).toHaveBeenCalledTimes(2);
     expect(getMe).toHaveBeenCalledTimes(1);
     expect(result.current.token).toBeNull();
   });
 
-  it("does not show an account error for a refresh that fails after logout (#87)", async () => {
+  it("does not show an account error for a clicked sign-in that fails after logout (#87)", async () => {
     let failProfile!: (error: Error) => void;
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
     vi.mocked(getMe).mockResolvedValueOnce(PAID_ME)
@@ -329,14 +341,16 @@ describe("useAuthProvider token refresh", () => {
     const { result } = renderHook(() => useAuthProvider());
     await act(async () => {});
     await act(async () => { await vi.advanceTimersByTimeAsync(3_540_000); });
+    let pending!: Promise<void>;
+    await act(async () => { pending = result.current.login(); });
     act(() => { result.current.logout(); });
 
     const { NetworkError } = await import("@/api/client");
-    await act(async () => { failProfile(new NetworkError("Network request failed. Check your connection.")); });
+    await act(async () => { failProfile(new NetworkError("Network request failed. Check your connection.")); await pending; });
     expect(result.current.error).toBeUndefined();
   });
 
-  it("does not restore a refreshed profile that arrives after logout", async () => {
+  it("does not restore a clicked sign-in profile that arrives after logout", async () => {
     let finishProfile!: (user: typeof PAID_ME) => void;
     vi.mocked(getSavedToken).mockReturnValue(tokenExpiringIn(3_600_000));
     vi.mocked(getMe).mockResolvedValueOnce(PAID_ME)
@@ -345,10 +359,12 @@ describe("useAuthProvider token refresh", () => {
     const { result } = renderHook(() => useAuthProvider());
     await act(async () => {});
     await act(async () => { await vi.advanceTimersByTimeAsync(3_540_000); });
+    let pending!: Promise<void>;
+    await act(async () => { pending = result.current.login(); });
     expect(getMe).toHaveBeenCalledTimes(2);
     act(() => { result.current.logout(); });
 
-    await act(async () => { finishProfile(PAID_ME); });
+    await act(async () => { finishProfile(PAID_ME); await pending; });
     expect(result.current.token).toBeNull();
     expect(result.current.user).toBeNull();
     expect(result.current.loading).toBe(false);

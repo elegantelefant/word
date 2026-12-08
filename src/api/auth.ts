@@ -3,27 +3,45 @@
 
 import { isOfficeReady } from "@/lib/office";
 import { isMailboxReady } from "@/lib/mailbox";
-import { API_URL } from "./client";
-const TOKEN_KEY = "elefant_token";
+import { API_URL, saveToken } from "./client";
+// Preserve the auth API while the HTTP client owns session invalidation without host dependencies.
+export { getSavedToken, saveToken, clearToken, invalidateAuth, onAuthExpired } from "./client";
 
 // Office requires a dialog's first page on the pane's own domain; this page redirects to the web app's
 // sign-in, which returns to the pane domain with a code bound to the Office dialog verifier.
 const DIALOG_START_PATH = "/sign-in.html";
 
-export function getSavedToken(): string | null {
-  try {
-    return localStorage.getItem(TOKEN_KEY);
-  } catch {
-    return null;
-  }
-}
-
-export function saveToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
+/** The shared hook owns this banner's lifetime in Word, Outlook and Teams. */
+export function showReauthPrompt(signIn: () => Promise<void>, expired: boolean): () => void {
+  const banner = document.createElement("div");
+  banner.setAttribute("role", "status");
+  banner.className = "fixed inset-x-0 top-0 z-50 flex flex-wrap items-center gap-2 border-b border-border bg-card p-3 text-xs text-foreground shadow-sm";
+  const message = document.createElement("span");
+  message.className = "flex-1";
+  message.textContent = expired
+    ? "Your Elefant session has expired. Sign in again to continue."
+    : "Your Elefant session is ending. Sign in again to keep using your account.";
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Sign in again";
+  button.className = "rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50";
+  let active = true;
+  button.onclick = () => {
+    button.disabled = true;
+    // Invoke immediately in the click handler so host popup permissions keep the user gesture.
+    void signIn().catch(() => {
+      if (active) message.textContent = "Sign-in didn't finish. Click Sign in again to try again.";
+    }).finally(() => {
+      if (active) button.disabled = false;
+    });
+  };
+  banner.append(message, button);
+  document.body.append(banner);
+  return () => {
+    active = false;
+    button.onclick = null;
+    banner.remove();
+  };
 }
 
 /** Reads the JWT expiry as epoch milliseconds; this does not verify its signature. */
@@ -42,7 +60,7 @@ export function tokenExpiresAt(token: string): number | null {
 }
 
 // A host whose sign-in popup may only open from a user's click (Teams: lib/teams.ts) registers it
-// here, so the Word pane never loads that host's SDK and the refresh timer leaves re-sign-in to the user.
+// here, so the Word pane never loads that host's SDK. Every host reauthenticates from a click.
 let clickOnlySignIn: (() => Promise<string>) | null = null;
 
 export function setClickOnlySignIn(signIn: (() => Promise<string>) | null): void {

@@ -3,6 +3,48 @@
 
 export const API_URL = import.meta.env.VITE_API_URL || "https://elefant.legal/api/v4/api/v1";
 
+// Keep the Orval mutator self-contained: generation inspects this file in isolation.
+const TOKEN_KEY = "elefant_token";
+
+export function getSavedToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveToken(token: string): void {
+  localStorage.setItem(TOKEN_KEY, token);
+}
+
+export function clearToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // A host may block storage; clearing in-memory auth must still succeed.
+  }
+}
+
+// The HTTP client can expire a session from any endpoint, including while /me is pending.
+const AUTH_EXPIRED_EVENT = "elefant:auth-expired";
+
+export function invalidateAuth(token: string): void {
+  const saved = getSavedToken();
+  // A late 401 belongs to the token sent with that request, not a later sign-in.
+  if (saved !== null && saved !== token) return;
+  if (saved !== null) clearToken();
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent<string>(AUTH_EXPIRED_EVENT, { detail: token }));
+  }
+}
+
+export function onAuthExpired(listener: (token: string) => void): () => void {
+  const handle = (event: Event) => listener((event as CustomEvent<string>).detail);
+  window.addEventListener(AUTH_EXPIRED_EVENT, handle);
+  return () => window.removeEventListener(AUTH_EXPIRED_EVENT, handle);
+}
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -58,7 +100,12 @@ export async function apiFetch<T>(path: string, token: string, options: RequestO
 
   if (!res.ok) {
     if (res.status === 401) {
+      invalidateAuth(token);
       throw new ApiError(401, "Session expired. Please sign in again.");
+    }
+
+    if (res.status === 413) {
+      throw new ApiError(413, "This document is too large. Try a smaller document or select a shorter section.");
     }
 
     // A plain 429 is the edge rate limiter; a quota refusal carries its own message and reason (#98).
