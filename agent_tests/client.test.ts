@@ -5,10 +5,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
-import { apiFetch, ApiError, NetworkError } from "@/api/client";
+import { apiFetch, ApiError, NetworkError, contractFetch } from "@/api/client";
+import { saveToken, getSavedToken } from "@/api/auth";
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  localStorage.clear();
 });
 
 describe("apiFetch", () => {
@@ -70,6 +72,66 @@ describe("apiFetch", () => {
       expect((err as ApiError).message).toContain("Session expired");
     }
   });
+
+  it.each(["direct", "contract"])("clears the saved session on a %s request's 401", async (kind) => {
+    saveToken("expired-token");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+    const request = kind === "direct"
+      ? apiFetch("/review", "expired-token")
+      : contractFetch({ url: "/api/v1/review", method: "POST" }, { token: "expired-token" });
+
+    await expect(request).rejects.toMatchObject({ status: 401 });
+    expect(getSavedToken()).toBeNull();
+  });
+
+  it.each(["direct", "contract"])("preserves the 401 ApiError without a browser window on a %s request", async (kind) => {
+    saveToken("expired-token");
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Unauthorized", { status: 401 }));
+    vi.stubGlobal("window", undefined);
+    vi.stubGlobal("CustomEvent", undefined);
+    try {
+      const request = kind === "direct"
+        ? apiFetch("/review", "expired-token")
+        : contractFetch({ url: "/api/v1/review", method: "POST" }, { token: "expired-token" });
+
+      await expect(request).rejects.toBeInstanceOf(ApiError);
+      await expect(request).rejects.toMatchObject({
+        status: 401,
+        isAuthError: true,
+        message: "Session expired. Please sign in again.",
+      });
+      expect(getSavedToken()).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each(["direct", "contract"])("preserves a renewed saved session when an earlier %s request returns 401", async (kind) => {
+    saveToken("earlier-token");
+    let finish!: (response: Response) => void;
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const request = kind === "direct"
+      ? apiFetch("/review", "earlier-token")
+      : contractFetch({ url: "/api/v1/review", method: "POST" }, { token: "earlier-token" });
+    saveToken("renewed-token");
+
+    finish(new Response("Unauthorized", { status: 401 }));
+    await expect(request).rejects.toMatchObject({ status: 401 });
+    expect(getSavedToken()).toBe("renewed-token");
+  });
+
+  it.each(["<html>Request Entity Too Large</html>", JSON.stringify({ message: "backend_error" })])(
+    "explains a 413 document limit regardless of the response body: %s", async (body) => {
+      saveToken("valid-token");
+      vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(body, { status: 413 }));
+
+      await expect(apiFetch("/review", "valid-token")).rejects.toMatchObject({
+        status: 413,
+        message: "This document is too large. Try a smaller document or select a shorter section.",
+      });
+      expect(getSavedToken()).toBe("valid-token");
+    },
+  );
 
   it("throws ApiError with rate limit message on 429", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(

@@ -46,6 +46,17 @@ describe("pollForResult", () => {
     await expect(pollForResult("j1", "token", 5, 10)).rejects.toThrow("Boom");
   });
 
+  it.each([undefined, "Cancelled by the user"])("stops immediately on a cancelled job (%s)", async (error) => {
+    const fetch = vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ id: "j1", status: "cancelled", error })),
+    );
+    const sleep = vi.spyOn(globalThis, "setTimeout");
+
+    await expect(pollForResult("j1", "token", 1, 1)).rejects.toThrow(error ?? "Job cancelled");
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
   it("throws on timeout", async () => {
     const running = { id: "j1", type: "review", status: "running", createdAt: "2025-01-01" };
 
