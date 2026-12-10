@@ -75,12 +75,18 @@ describe("production nginx configuration", () => {
         "'self'",
         "https://elefant.legal",
         "https://generativelanguage.googleapis.com",
+        "https://res.cdn.office.net",
       ],
       "object-src": ["'none'"],
       "base-uri": ["'self'"],
       "form-action": ["'self'"],
       "frame-ancestors": FRAME_ANCESTORS,
     });
+  });
+
+  it("lets TeamsJS fetch its valid-domains list from the Office CDN on every Teams load", () => {
+    const connectSrc = activeConfig.match(/connect-src ([^;]+);/)![1]!.split(/\s+/);
+    expect(connectSrc).toContain("https://res.cdn.office.net");
   });
 
   it("lets the SPA location inherit the server-level CSP", () => {

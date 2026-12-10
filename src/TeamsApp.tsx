@@ -60,13 +60,16 @@ export function TeamsApp({ upsell = true }: { upsell?: boolean }) {
                   <div className="border-t border-border pt-3">
                     <ClauseDrafting copy />
                   </div>
-                  {!auth.token && !auth.loading && (
+                  {upsell && !auth.token && !auth.loading && (
                     <p className="text-[11px] text-muted-foreground">
                       No Elefant account?{" "}
                       <PopOutLink href={SIGN_UP_URL}>Sign up</PopOutLink>
                     </p>
                   )}
                 </main>
+                <footer className="border-t border-border px-3 py-1.5">
+                  <span className="text-[10px] text-muted-foreground">v{__APP_VERSION__}</span>
+                </footer>
               </>
             )}
           </div>
