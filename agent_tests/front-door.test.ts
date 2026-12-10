@@ -22,6 +22,13 @@ describe("README front door (#123)", () => {
     expect(section("### Microsoft Teams")).toContain("`pnpm teams:package`");
   });
 
+  it("ends the Teams section with the earlier-package removal note exactly once", () => {
+    const note = "Already added the Elefant tab from an earlier package? Remove it first (Apps → Manage your apps), then upload the new package as above.";
+    const teams = section("### Microsoft Teams");
+    expect(teams.trim().split(/\n\s*\n/).at(-1)).toBe(note);
+    expect(readme.split(note)).toHaveLength(2);
+  });
+
   it("sends Outlook users to aka.ms/olksideload", () => {
     expect(section("### Outlook")).toContain("https://aka.ms/olksideload");
   });
