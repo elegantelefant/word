@@ -1,16 +1,16 @@
-// ABOUTME: Auth hook — manages login, logout, token refresh, and tier detection.
+// ABOUTME: Auth hook — manages login, logout, session expiry, and tier detection.
 // ABOUTME: On mount, checks for saved token and loads user profile if found.
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type { AuthContextValue, AuthState } from "@/store/auth";
 import { AUTH_INITIAL } from "@/store/auth";
 import type { MeResponse, Tier } from "@/types/api";
 import { getMe } from "@/api/account";
 import { ApiError } from "@/api/client";
-import { getSavedToken, clearToken, openLoginDialog, saveToken, signInNeedsClick, tokenExpiresAt } from "@/api/auth";
+import { getSavedToken, clearToken, openLoginDialog, saveToken, tokenExpiresAt, onAuthExpired, showReauthPrompt } from "@/api/auth";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 
-const REFRESH_LEAD_MS = 60_000;
+const REAUTH_LEAD_MS = 60_000;
 const ACCOUNT_LOAD_FAILED = "Couldn't load your Elefant account. Check your connection and try again.";
 
 // "paid" is Elefant mode: any signed-in account, Lite included, works through Elefant and spends that
@@ -28,39 +28,60 @@ export function useAuthProvider(): AuthContextValue {
     loading: !!getSavedToken(),
   }));
 
+  const [needsReauth, setNeedsReauth] = useState(false);
+  // Track the newest token even while its profile is pending or storage is unavailable.
+  const sessionToken = useRef<string | null>(null);
+
   // Only the latest loadUser, or a logout since, may set state: a slow stale /me must not undo a later sign-in (#95).
   const begin = useLatestRequest();
+  useEffect(() => () => { begin(); }, [begin]);
 
   const logout = useCallback(() => {
     begin();
+    sessionToken.current = null;
     clearToken();
     setState(AUTH_INITIAL);
+    setNeedsReauth(false);
   }, [begin]);
 
-  const loadUser = useCallback(async (token: string, isCaller: () => boolean = () => true) => {
-    const isLatest = begin();
-    const isCurrent = () => isCaller() && isLatest();
+  const expireSession = useCallback(() => {
+    logout();
+    setNeedsReauth(true);
+  }, [logout]);
+
+  useEffect(() => onAuthExpired((token) => {
+    if (sessionToken.current === token) expireSession();
+  }), [expireSession]);
+
+  const loadUser = useCallback(async (token: string) => {
+    const isCurrent = begin();
+    sessionToken.current = token;
     const expiresAt = tokenExpiresAt(token);
     if (expiresAt !== null && expiresAt <= Date.now()) {
-      logout();
+      expireSession();
       return;
     }
     setState((prev) => ({ ...prev, loading: true }));
     try {
       const user = await getMe(token);
       if (!isCurrent()) return;
+      if (expiresAt !== null && expiresAt <= Date.now()) {
+        expireSession();
+        return;
+      }
       const tier = determineTier(user);
       setState({ token, user, tier, loading: false });
+      setNeedsReauth(false);
     } catch (err) {
       if (!isCurrent()) return;
       // Only a 401 means the token is bad. Any other failure keeps it, so a retry or the next open can use it (#87).
       if (err instanceof ApiError && err.isAuthError) {
-        logout();
+        expireSession();
         return;
       }
       setState({ ...AUTH_INITIAL, error: ACCOUNT_LOAD_FAILED });
     }
-  }, [begin, logout]);
+  }, [begin, expireSession]);
 
   // Check for saved token on mount
   useEffect(() => {
@@ -73,33 +94,22 @@ export function useAuthProvider(): AuthContextValue {
   useEffect(() => {
     if (!state.token) return;
     const expiresAt = tokenExpiresAt(state.token);
-    // A popup opened from a timer is blocked where sign-in needs a click; re-sign-in waits for the user.
-    if (expiresAt === null || signInNeedsClick()) return;
+    if (expiresAt === null) return;
 
-    let cancelled = false;
-    const timer = setTimeout(async () => {
-      if (expiresAt <= Date.now()) {
-        logout();
-        return;
-      }
-      try {
-        const token = await openLoginDialog();
-        if (cancelled) {
-          // The dialog persists its result, even if the user has since signed out.
-          if (getSavedToken() === token) clearToken();
-          return;
-        }
-        await loadUser(token, () => !cancelled);
-      } catch {
-        if (!cancelled) logout();
-      }
-    }, Math.max(0, expiresAt - Date.now() - REFRESH_LEAD_MS));
-
+    const prompt = setTimeout(() => setNeedsReauth(true), Math.max(0, expiresAt - Date.now() - REAUTH_LEAD_MS));
+    const expiry = setTimeout(() => {
+      // Expire the old session without cancelling a sign-in the user already clicked.
+      // A renewed token may already be saved while its /me request is still pending.
+      if (getSavedToken() === state.token) clearToken();
+      if (sessionToken.current === state.token) sessionToken.current = null;
+      setState(AUTH_INITIAL);
+      setNeedsReauth(true);
+    }, Math.max(0, expiresAt - Date.now()));
     return () => {
-      cancelled = true;
-      clearTimeout(timer);
+      clearTimeout(prompt);
+      clearTimeout(expiry);
     };
-  }, [state.token, loadUser, logout]);
+  }, [state.token]);
 
   const login = useCallback(async (tokenOrEmpty?: string) => {
     if (tokenOrEmpty) {
@@ -107,10 +117,19 @@ export function useAuthProvider(): AuthContextValue {
       await loadUser(tokenOrEmpty);
       return;
     }
-    // Open dialog flow
+    const isCurrent = begin();
     const token = await openLoginDialog();
+    if (!isCurrent()) {
+      // Dialog completion persists the token before resolving, even after a logout.
+      if (getSavedToken() === token) clearToken();
+      return;
+    }
     await loadUser(token);
-  }, [loadUser]);
+  }, [begin, loadUser]);
+
+  useEffect(() => {
+    if (needsReauth) return showReauthPrompt(login, !state.token);
+  }, [needsReauth, login, state.token]);
 
   return useMemo(
     () => ({ ...state, login, logout }),
