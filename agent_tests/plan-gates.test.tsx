@@ -67,7 +67,9 @@ describe("Clauses tab on Lite (#98)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
 
     const line = (await screen.findByText(/^You've used up this period's allowance\./)).closest("p")!;
-    expect(within(line).getByRole("link", { name: "See plans" })).toHaveAttribute("href", "https://elefant.legal/pricing");
+    const plans = within(line).getByRole("link", { name: /^See plans/ });
+    expect(plans).toHaveAttribute("href", "https://elefant.legal/pricing");
+    expect(within(plans).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
   });
 
   it("shows no plans link for an error a plan would not fix", async () => {
@@ -138,7 +140,8 @@ describe("More plan gates (#98)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
     const first = (await screen.findByText(/^You're out of credits\./)).closest("p")!;
-    expect(within(first).getByRole("link", { name: "See plans" })).toBeInTheDocument();
+    const plans = within(first).getByRole("link", { name: /^See plans/ });
+    expect(within(plans).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
     const second = await screen.findByText("Something went wrong while contacting Elefant. Please try again.");
