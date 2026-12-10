@@ -33,11 +33,21 @@ describe("LandingPage", () => {
     expect(screen.getByText(/needs to run inside Word/i)).toBeInTheDocument();
   });
 
-  it("links to the manifest download", () => {
+  it("links to the manifest download route, which serves it as an attachment", () => {
     render(<LandingPage />);
     const link = screen.getByText("Download manifest.xml").closest("a");
-    expect(link).toHaveAttribute("href", "/manifest.xml");
+    expect(link).toHaveAttribute("href", "/manifest-download.xml");
     expect(link).toHaveAttribute("download");
+  });
+
+  it("underlines every link at rest, not only on hover (WCAG 1.4.1)", () => {
+    render(<LandingPage />);
+    for (const link of screen.getAllByRole("link")) expect(link).toHaveClass("underline");
+  });
+
+  it("scrolls its own content, since the root clips overflow for the task pane", () => {
+    const { container } = render(<LandingPage />);
+    expect(container.firstElementChild).toHaveClass("h-full", "overflow-y-auto");
   });
 
   it("links to Word Online", () => {

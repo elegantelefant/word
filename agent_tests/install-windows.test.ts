@@ -23,6 +23,14 @@ describe("Windows installer (#73)", () => {
     expect(windowsInstaller).not.toMatch(/Office\\16\.0\\Wef(?!\\Developer)/i);
   });
 
+  it("waits for a key press before every exit, so the window stays open on the result", () => {
+    const lines = windowsInstaller.trim().split(/\r?\n/).map((line) => line.trim());
+    expect(lines.at(-1)).toBe("pause");
+    lines.forEach((line, i) => {
+      if (line.startsWith("exit /b")) expect(lines[i - 1]).toBe("pause");
+    });
+  });
+
   it("does not promise a Home > Open Elefant button", () => {
     expect(windowsInstaller).not.toContain("Open Elefant");
   });

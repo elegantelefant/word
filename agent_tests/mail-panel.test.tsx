@@ -203,6 +203,7 @@ describe("Outlook pane while reading", () => {
 
     const line = await screen.findByText(/^You've used up this period's allowance\./);
     expect(within(line).getByRole("link", { name: "See plans" })).toHaveAttribute("href", "https://elefant.legal/pricing");
+    expect(within(line).getByRole("link", { name: "See plans" })).toHaveClass("underline");
   });
 
   it("says so when the summary comes back empty, rather than showing a blank", async () => {
@@ -221,7 +222,7 @@ describe("Outlook pane while reading", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Summarise this thread" }));
 
-    expect(await screen.findByText("The item is not available.")).toBeInTheDocument();
+    expect(await screen.findByRole("alert")).toHaveTextContent("The item is not available.");
   });
 });
 
@@ -238,7 +239,7 @@ describe("OutlookApp", () => {
     render(<OutlookApp />);
 
     expect(screen.getByText("Elefant")).toBeInTheDocument();
-    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryByRole("tablist")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => expect(screen.getByText("API Key (BYOK)")).toBeInTheDocument());
   });

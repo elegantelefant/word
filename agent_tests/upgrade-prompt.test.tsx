@@ -41,7 +41,7 @@ describe("UpgradePrompt (#97)", () => {
   it("is a quiet line, not a button-styled call to action", () => {
     renderPrompt();
     expect(screen.queryByRole("button")).toBeNull();
-    expect(screen.getByRole("link").className).toBe("text-link hover:underline");
+    expect(screen.getByRole("link").className).toBe("text-link underline underline-offset-4 hover:text-link/80");
   });
 
   it("with upsell off, still tells a signed-out user to sign in, with no plans pitch", () => {

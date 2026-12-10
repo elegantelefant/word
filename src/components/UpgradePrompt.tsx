@@ -22,7 +22,7 @@ export function UpgradePrompt({ feature }: UpgradePromptProps) {
   }
 
   const plans = (label: string) => (
-    <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+    <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
       {label}
     </a>
   );

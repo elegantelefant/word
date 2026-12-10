@@ -113,7 +113,7 @@ describe("More plan gates (#98)", () => {
 
   it("keeps the lock on the Mammoth tab for a plan without Mammoth", () => {
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, withLimits({ mammothAccess: 0 }));
-    expect(screen.getByRole("button", { name: /Mammoth/ })).toHaveAccessibleName("Mammoth, not switched on for your organisation");
+    expect(screen.getByRole("tab", { name: /Mammoth/ })).toHaveAccessibleName("Mammoth, not switched on for your organisation");
   });
 
   it("offers no Draft button to a plan whose drafting limit is 0", () => {
@@ -202,12 +202,12 @@ describe("Citations tab (#106)", () => {
   it("is in the tab bar and locked for a plan without citation checks", () => {
     const user = { ...LITE_ME, entitlements: { ...LITE_ME.entitlements, citationChecksMonthly: 0, citationChecksDaily: 0 } } as unknown as MeResponse;
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, user);
-    expect(screen.getByRole("button", { name: /Citations/ })).toHaveAccessibleName("Citations, not in your plan");
+    expect(screen.getByRole("tab", { name: /Citations/ })).toHaveAccessibleName("Citations, not in your plan");
   });
 
   it("is unlocked for a plan with citation checks", () => {
     const user = { ...LITE_ME, entitlements: { ...LITE_ME.entitlements, citationChecksMonthly: 60, citationChecksDaily: 12 } } as unknown as MeResponse;
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, user);
-    expect(screen.getByRole("button", { name: /Citations/ })).toHaveAccessibleName("Citations");
+    expect(screen.getByRole("tab", { name: /Citations/ })).toHaveAccessibleName("Citations");
   });
 });
