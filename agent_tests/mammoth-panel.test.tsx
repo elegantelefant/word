@@ -216,8 +216,9 @@ describe("MammothPanel — paid tier", () => {
 
     const selects = screen.getAllByRole("combobox");
     expect(selects).toHaveLength(2);
-    expect(screen.getByRole("combobox", { name: "Request type" })).toBe(selects[0]);
-    expect(screen.getByRole("combobox", { name: "Priority" })).toBe(selects[1]);
+    // With no visible labels or placeholders, the brief requires no new wording.
+    expect(selects[0]).not.toHaveAttribute("aria-label");
+    expect(selects[1]).not.toHaveAttribute("aria-label");
 
     // Type selector
     const typeOptions = [...selects[0]!.querySelectorAll("option")].map((o) => o.textContent);

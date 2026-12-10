@@ -263,7 +263,8 @@ describe("ClausesPanel — paid tier", () => {
       expect(screen.getByRole("combobox")).toBeInTheDocument();
     });
 
-    expect(screen.getByRole("combobox", { name: "Clause Library" })).toBeInTheDocument();
+    // With no visible label or placeholder, the brief requires no new wording.
+    expect(screen.getByRole("combobox")).not.toHaveAttribute("aria-label");
     const options = [...screen.getByRole("combobox").querySelectorAll("option")];
     expect(options).toHaveLength(2);
     expect(options[0]!.textContent).toBe("Standard (10)");

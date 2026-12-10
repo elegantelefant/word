@@ -185,7 +185,6 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         <select
           value={requestType}
           onChange={(e) => setRequestType(e.target.value as RequestType)}
-          aria-label="Request type"
           className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {REQUEST_TYPES.map((t) => (
@@ -195,7 +194,6 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         <select
           value={priority}
           onChange={(e) => setPriority(e.target.value as RequestPriority)}
-          aria-label="Priority"
           className="flex-1 rounded border border-input px-2 py-1.5 text-xs"
         >
           {PRIORITIES.map((p) => (

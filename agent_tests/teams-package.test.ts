@@ -89,7 +89,7 @@ it("exports the independently installable Teams app version", () => {
 });
 
 // Exercise the actual CLI in a bounded temporary copy; never write build output into the checkout.
-it.each([undefined, "0", "true", "1"])("packages the CLI version and enables the bot only for TEAMS_WITH_BOT=%s", (flag) => {
+function packageFromCli(flag: string | undefined) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "teams-package-")));
   try {
     mkdirSync(join(root, "scripts"));
@@ -104,12 +104,24 @@ it.each([undefined, "0", "true", "1"])("packages the CLI version and enables the
     const result = spawnSync(process.execPath, [join(root, "scripts/teams-package.mjs")], { env, encoding: "utf8" });
     expect({ status: result.status, stderr: result.stderr }).toEqual({ status: 0, stderr: "" });
     const files = unzipSync(readFileSync(join(root, "teams/dist/elefant-teams-1.1.0.zip")));
-    expect(JSON.parse(strFromU8(files["manifest.json"]!))).toEqual(
-      teamsManifest({ version: "1.1.0", ...ORIGINS, withBot: flag === "1" }),
-    );
+    return JSON.parse(strFromU8(files["manifest.json"]!));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+it.each([undefined, "0", "true", "1"])("packages the CLI version and leaves the bot out only for TEAMS_WITH_BOT=0 (flag %s)", (flag) => {
+  expect(packageFromCli(flag)).toEqual(teamsManifest({ version: "1.1.0", ...ORIGINS, withBot: flag !== "0" }));
+});
+
+it("includes the bot and its chat tab when TEAMS_WITH_BOT is unset", () => {
+  const manifest = packageFromCli(undefined);
+  expect([manifest.bots, manifest.staticTabs.map((tab: { entityId: string }) => tab.entityId)]).toEqual([EXPECTED_BOTS, ["review", "conversations"]]);
+});
+
+it("leaves out the bot and its chat tab when TEAMS_WITH_BOT=0", () => {
+  const manifest = packageFromCli("0");
+  expect([manifest.bots, manifest.staticTabs.map((tab: { entityId: string }) => tab.entityId)]).toEqual([undefined, ["review"]]);
 });
 
 /** Decodes an 8-bit RGB or RGBA PNG into RGBA pixels (enough for our two icons). */

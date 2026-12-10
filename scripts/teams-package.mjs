@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// ABOUTME: Builds the Microsoft Teams app package (manifest.json + two icons, zipped) for the Elefant personal tab and optional bot.
-// ABOUTME: `pnpm teams:package` writes teams/dist/elefant-teams-<version>.zip; TEAMS_TAB_ORIGIN overrides the tab origin; TEAMS_WITH_BOT=1 includes the bot.
+// ABOUTME: Builds the Microsoft Teams app package (manifest.json + two icons, zipped) for the Elefant personal tab and chat bot.
+// ABOUTME: `pnpm teams:package` writes teams/dist/elefant-teams-<version>.zip; TEAMS_TAB_ORIGIN overrides the tab origin; the bot is included unless TEAMS_WITH_BOT=0.
 
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -96,7 +96,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const options = {
     version,
     tabOrigin: process.env.TEAMS_TAB_ORIGIN ?? DEFAULT_TAB_ORIGIN,
-    withBot: process.env.TEAMS_WITH_BOT === "1",
+    withBot: process.env.TEAMS_WITH_BOT !== "0",
   };
   const outDir = join(ROOT, "teams/dist");
   mkdirSync(outDir, { recursive: true });
