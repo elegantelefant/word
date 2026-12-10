@@ -65,6 +65,19 @@ describe("SettingsPanel", () => {
     expect(screen.getByPlaceholderText("AIza...")).toBeInTheDocument();
   });
 
+  it("names the API key field and the model picker by their visible headings", () => {
+    renderSettings();
+    expect(screen.getByLabelText("API Key (BYOK)")).toHaveAttribute("placeholder", "AIza...");
+    expect(screen.getByRole("combobox", { name: "Model" })).toBeInTheDocument();
+  });
+
+  it("underlines its inline links at rest (WCAG 1.4.1)", () => {
+    renderSettings();
+    for (const name of ["Google AI Studio", "Gemini API terms"]) {
+      expect(screen.getByRole("link", { name: new RegExp(`^${name}`) })).toHaveClass("underline");
+    }
+  });
+
   it("links to Google AI Studio", () => {
     renderSettings();
     const link = screen.getByText("Google AI Studio");

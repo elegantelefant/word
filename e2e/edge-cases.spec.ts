@@ -49,8 +49,8 @@ test.describe("State preserved across tab switches", () => {
     await page.getByRole("button", { name: "Full Document" }).click();
 
     // Switch to History and back
-    await page.locator("nav").getByRole("button", { name: "History" }).click();
-    await page.locator("nav").getByRole("button", { name: "Review" }).click();
+    await page.locator("nav").getByRole("tab", { name: "History" }).click();
+    await page.locator("nav").getByRole("tab", { name: "Review" }).click();
 
     // Instructions and scope should be preserved
     await expect(page.getByPlaceholder("Review instructions")).toHaveValue("Check for liability clauses");
@@ -65,8 +65,8 @@ test.describe("Rapid interactions", () => {
 
     // Click tabs rapidly
     for (let i = 0; i < 5; i++) {
-      await nav.getByRole("button", { name: "History" }).click();
-      await nav.getByRole("button", { name: "Review" }).click();
+      await nav.getByRole("tab", { name: "History" }).click();
+      await nav.getByRole("tab", { name: "Review" }).click();
     }
 
     // App should still be functional
@@ -161,10 +161,10 @@ test.describe("Auth state handling", () => {
     await expect(page.locator("footer")).toContainText("Free");
 
     // Review tab should work
-    await expect(page.locator("nav").getByRole("button", { name: "Review" })).toBeEnabled();
+    await expect(page.locator("nav").getByRole("tab", { name: "Review" })).toBeEnabled();
 
     // History tab should work
-    await page.locator("nav").getByRole("button", { name: "History" }).click();
+    await page.locator("nav").getByRole("tab", { name: "History" }).click();
     await expect(page.getByText("No review history")).toBeVisible();
   });
 });
@@ -176,8 +176,8 @@ test.describe("Layout edge cases", () => {
 
     const nav = page.locator("nav");
     // All tabs should still be present, even if cramped
-    await expect(nav.getByRole("button", { name: "Review" })).toBeVisible();
-    await expect(nav.getByRole("button", { name: "History" })).toBeVisible();
+    await expect(nav.getByRole("tab", { name: "Review" })).toBeVisible();
+    await expect(nav.getByRole("tab", { name: "History" })).toBeVisible();
   });
 
   test("very tall viewport fills space properly", async ({ page }) => {

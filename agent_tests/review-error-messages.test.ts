@@ -9,7 +9,7 @@ import { describe, it, expect, vi } from "vitest";
 // code — the fake model below only replaces the network call a real Gemini
 // client would make, so the resulting events (including errorCode/errorMessage)
 // are produced by ADK's own LlmAgent.runAndHandleError, not hand-built.
-const errorMessageRef = vi.hoisted(() => ({ current: "" }));
+const errorMessageRef = vi.hoisted(() => ({ current: "", codeless: false }));
 
 vi.mock("@google/adk", async () => {
   const { LlmAgent } = await import(
@@ -29,9 +29,10 @@ vi.mock("@google/adk", async () => {
     constructor(config: { model: string }) {
       super(config);
     }
-    // eslint-disable-next-line require-yield
-    async *generateContentAsync(): AsyncGenerator<never> {
-      throw new Error(errorMessageRef.current);
+    // A response that carries an error message and no code is yielded; any other error is thrown.
+    async *generateContentAsync(): AsyncGenerator<{ content: { role: string; parts: { text: string }[] }; errorMessage: string }> {
+      if (errorMessageRef.codeless) yield { content: { role: "model", parts: [{ text: "" }] }, errorMessage: errorMessageRef.current };
+      else throw new Error(errorMessageRef.current);
     }
   }
 
@@ -69,6 +70,16 @@ describe("runReview error messages", () => {
     await expect(runReview("key", "gemini-2.5-flash", "Review this contract clause please.")).rejects.toThrow(
       "Gemini no longer offers this model. Choose another model in Settings.",
     );
+  });
+
+  it("leaves the code out of the generic message when there is none", async () => {
+    errorMessageRef.current = "The model returned no answer.";
+    errorMessageRef.codeless = true;
+    const { runReview } = await import("@/lib/agent");
+
+    await expect(runReview("key", "gemini-2.5-flash", "Review this contract clause please.")).rejects.toThrow(
+      /^Gemini returned an error\. Try again\.$/,
+    ).finally(() => { errorMessageRef.codeless = false; });
   });
 
   it("maps an unrecognised code to a generic message naming the code", async () => {

@@ -7,7 +7,7 @@ import { useAuth } from "@/store/auth";
 import { GEMINI_MODELS } from "@/lib/models";
 import { getSavedToken } from "@/api/auth";
 import { PolicyLinks } from "./PolicyLinks";
-import { PopOutLink } from "./PopOutLink";
+import { PopOutIcon } from "./PopOutLink";
 import { useUpsell } from "@/store/upsell";
 
 interface SettingsPanelProps {
@@ -58,6 +58,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
                 value={settings.apiKey}
                 onChange={(e) => updateSettings({ apiKey: e.target.value })}
                 placeholder="AIza..."
+                aria-label="API Key (BYOK)"
                 className="w-full rounded-md border border-border bg-card px-2.5 py-2 pr-12 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
               />
               <button
@@ -70,13 +71,17 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             </div>
             <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
               Get a free key from{" "}
-              <PopOutLink href="https://aistudio.google.com/apikey">Google AI Studio</PopOutLink>
+              <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-link underline underline-offset-4 hover:text-link/80">
+                Google AI Studio<PopOutIcon label="Opens outside Teams" />
+              </a>
               . Stored in this browser. When you review or draft for free, your API key and document content are sent to Google Gemini.
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               Outside the EEA, Switzerland and UK, Google uses prompts and responses sent with unpaid keys to improve its
               products, and human reviewers may read them (
-              <PopOutLink href="https://ai.google.dev/gemini-api/terms">Gemini API terms</PopOutLink>
+              <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-link underline underline-offset-4 hover:text-link/80">
+                Gemini API terms<PopOutIcon label="Opens outside Teams" />
+              </a>
               ). Use a paid-tier key for client work.
             </p>
           </section>
@@ -89,6 +94,7 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <select
               value={settings.model}
               onChange={(e) => updateSettings({ model: e.target.value })}
+              aria-label="Model"
               className="w-full rounded-md border border-border bg-card px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
             >
               {GEMINI_MODELS.map((m) => (
