@@ -1,6 +1,7 @@
 // ABOUTME: Outlook pane — writing: check citations and draft a reply; reading: summarise the thread.
 // ABOUTME: Elefant mode when signed in, the user's own Gemini key otherwise; the panels are Word's, on the mail host.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/store/auth";
 import { useSettings } from "@/store/settings";
@@ -156,7 +157,7 @@ function ThreadSummary() {
         disabled={unavailable || summarising}
         className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
-        {summarising ? "Summarising..." : "Summarise this thread"}
+        {summarising ? <><BreathMark pending size="sm" />Summarising...</> : "Summarise this thread"}
       </button>
       {cancellable && (
         <button

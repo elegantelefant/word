@@ -1,6 +1,7 @@
 // ABOUTME: Clauses panel — search and browse clause databases, insert into Word; exports the plan-gated drafting Teams reuses.
 // ABOUTME: Signed in, the clause library and Elefant drafting; signed out, drafting with the user's Gemini key.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useState, useCallback } from "react";
 import { useAuth } from "@/store/auth";
 import { useSettings } from "@/store/settings";
@@ -195,7 +196,7 @@ function ClausesContent({
           aria-label="Refresh clauses"
           className="rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-accent/10 disabled:opacity-50"
         >
-          {loading ? "Refreshing..." : "Refresh"}
+          {loading ? <><BreathMark pending size="sm" />Refreshing...</> : "Refresh"}
         </button>
       </div>
 
@@ -233,7 +234,7 @@ function ClausesContent({
         className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
-      {loading && <p className="text-xs text-muted-foreground">Loading clauses...</p>}
+      {loading && <p className="text-xs text-muted-foreground"><BreathMark pending size="sm" />Loading clauses...</p>}
       {databasesError && <p className="text-xs text-destructive">{databasesError}</p>}
       {error && <p className="text-xs text-destructive">{error}</p>}
 

@@ -1,6 +1,7 @@
 // ABOUTME: Draft one clause (Word) or one email reply (Outlook): insert it at the cursor, or show it to copy where there is no document (Teams).
 // ABOUTME: The caller supplies the drafter: Elefant's API when signed in, the user's own Gemini key otherwise.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHost } from "@/store/host";
 import { useSendNotice, type Destination } from "@/components/SendNotice";
@@ -123,7 +124,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         disabled={!!unavailable || drafting || !prompt.trim()}
         className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
-        {drafting ? "Drafting..." : wording.action}
+        {drafting ? <><BreathMark pending size="sm" />Drafting...</> : wording.action}
       </button>
       {unavailable && <p className="text-xs text-muted-foreground">{unavailable}</p>}
       {drafted && (

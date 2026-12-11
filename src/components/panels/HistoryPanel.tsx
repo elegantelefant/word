@@ -1,6 +1,7 @@
 // ABOUTME: History panel — shows past activity (local for free, API for paid).
 // ABOUTME: Free tier stores reviews in localStorage; paid tier fetches from API.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useState, useCallback } from "react";
 import { useAuth } from "@/store/auth";
 import { getJobResult, listJobs } from "@/api/jobs";
@@ -116,7 +117,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
         aria-label="Refresh history"
         className="rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-accent/10 disabled:opacity-50"
       >
-        {loading ? "Refreshing..." : "Refresh"}
+        {loading ? <><BreathMark pending size="sm" />Refreshing...</> : "Refresh"}
       </button>
     </div>
   );
@@ -126,7 +127,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
       <div className="space-y-2">
         {header}
         {loading ? (
-          <p className="text-xs text-muted-foreground">Loading history...</p>
+          <p className="text-xs text-muted-foreground"><BreathMark pending size="sm" />Loading history...</p>
         ) : error ? (
           <p className="text-xs text-destructive">{error}</p>
         ) : (
@@ -159,7 +160,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
               disabled={opening === job.id}
               className="mt-2 text-xs text-link hover:underline disabled:opacity-50"
             >
-              {opening === job.id ? "Opening..." : "Open"}
+              {opening === job.id ? <><BreathMark pending size="sm" />Opening...</> : "Open"}
             </button>
           )}
           {opened?.id === job.id && opened.result && (
@@ -186,6 +187,7 @@ function StatusBadge({ status }: { status: string }) {
   };
   return (
     <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${colors[status] ?? "bg-muted"}`}>
+      {(status === "queued" || status === "running") && <BreathMark pending size="sm" />}
       {status}
     </span>
   );

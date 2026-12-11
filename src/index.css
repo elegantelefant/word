@@ -1,6 +1,23 @@
 @import "tailwindcss";
 @import "./tokens.css";
 
+@keyframes breath {
+  0%, 100% { opacity: 0.55; transform: scale(0.92); }
+  50% { opacity: 1; transform: scale(1); }
+}
+
+.animate-breath {
+  animation: breath var(--duration-breath) var(--ease-breath) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-breath {
+    animation: none;
+    opacity: 0.75;
+    transform: none;
+  }
+}
+
 html, body, #root {
   height: 100%;
   width: 100%;
