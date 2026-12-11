@@ -66,6 +66,42 @@ afterEach(() => {
 });
 
 describe("Outlook pane while writing", () => {
+  it.each([false, true])("preserves a reply after insertion fails (clipboard denied: %s)", async (denied) => {
+    stubMailbox({ mode: "compose", body: THREAD });
+    Office.context.mailbox.item.body.setSelectedDataAsync = vi.fn((_text, _options, done) => done({ status: "failed", error: { message: "Access denied" } }));
+    const writeText = vi.fn(async () => { if (denied) throw new Error("Clipboard denied"); });
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    renderPanel({ apiKey: "key" });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+    expect(await screen.findByText("Thank you, Thursday suits us.")).toBeInTheDocument();
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Thank you, Thursday suits us."));
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.queryByText(/^Inserted at the cursor/)).toBeNull();
+    expect(screen.getByText(denied
+      ? "Couldn't insert into Outlook. Select the draft and copy it yourself."
+      : "Couldn't insert into Outlook. Copied the reply. Paste it into your message.")).toBeInTheDocument();
+    if (denied) {
+      writeText.mockResolvedValueOnce();
+      fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+      expect(await screen.findByText("Copied.")).toBeInTheDocument();
+    }
+  });
+
+  it("names Outlook after a reply is inserted", async () => {
+    stubMailbox({ mode: "compose", body: THREAD });
+    renderPanel({ apiKey: "key" });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+    expect(await screen.findByText("Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac).")).toBeInTheDocument();
+  });
+
+  it("asks for Outlook when drafting has no open item", async () => {
+    render(<HostContext value={MAIL_HOST}><DraftClause kind="reply" sendsTo="elefant" draft={vi.fn()} /></HostContext>);
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+    expect(await screen.findByText("Drafting needs Outlook: open Elefant from an email in Outlook.")).toBeInTheDocument();
+  });
   it("asks a signed-out user to sign in for citation checks, quietly", () => {
     stubMailbox({ mode: "compose", body: THREAD });
     renderPanel();
@@ -94,7 +130,7 @@ describe("Outlook pane while writing", () => {
     fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "accept the deadline" } });
     fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
 
-    await screen.findByText(/^Inserted at the cursor\./);
+    await screen.findByText("Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac).");
     expect(inserted).toEqual(["Thank you, Thursday suits us."]);
     expect(vi.mocked(runReply)).toHaveBeenCalledWith("key", "gemini-3.8-flash", "accept the deadline", THREAD);
   });
@@ -108,7 +144,7 @@ describe("Outlook pane while writing", () => {
     render(<HostContext value={MAIL_HOST}><DraftClause draft={draft} sendsTo="elefant" /></HostContext>);
     fireEvent.change(screen.getByLabelText("Draft a clause"), { target: { value: "Payment terms" } });
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
-    await screen.findByText(/^Inserted at the cursor\./);
+    await screen.findByText("Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac).");
     expect(draft).toHaveBeenCalledWith("Payment terms", "");
     expect(inserted).toEqual(["Drafted clause"]);
   });
@@ -119,7 +155,7 @@ describe("Outlook pane while writing", () => {
     renderPanel({ apiKey: "key" });
     fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
     fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
-    await screen.findByText(/^Inserted at the cursor\./);
+    await screen.findByText("Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac).");
     expect(inserted).toEqual(["Thank you, Thursday suits us."]);
   });
 
@@ -143,7 +179,7 @@ describe("Outlook pane while writing", () => {
     fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
     fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
 
-    await screen.findByText(/^Inserted at the cursor\./);
+    await screen.findByText("Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac).");
     expect(inserted).toEqual(["We will sign by Friday."]);
     const body = sentBody(0);
     expect(body.supplementContext).toBe(THREAD);
@@ -350,7 +386,7 @@ describe("Outlook ItemChanged", () => {
     await act(async () => finish("Old reply"));
     expect(inserted).toEqual([]);
     expect(next.inserted).toEqual([]);
-    expect(screen.queryByText(/^Inserted at the cursor\./)).toBeNull();
+    expect(screen.queryByText(/^Inserted at the cursor/)).toBeNull();
   });
 });
 

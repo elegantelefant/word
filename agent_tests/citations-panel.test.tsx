@@ -212,6 +212,13 @@ describe("CitationsPanel robustness (#106)", () => {
 });
 
 describe("Outlook empty selections (#161)", () => {
+  it("asks for an Outlook message when no item is open", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    renderPanel({ outlook: true });
+    fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
+    expect(await screen.findByText("Checking citations needs Outlook: open Elefant from an email in Outlook.")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
   it("checks the body when compose selection is invalid", async () => {
     stubMailbox({ mode: "compose", body: "See [2020] SGCA 1." });
     Office.context.mailbox.item.getSelectedDataAsync = () => { throw Object.assign(new Error("Invalid selection"), { name: "InvalidSelection" }); };

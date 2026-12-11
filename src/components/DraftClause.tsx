@@ -11,7 +11,6 @@ import { AiDisclaimer } from "@/components/AiDisclaimer";
 import { PopOutLink } from "@/components/PopOutLink";
 
 const DRAFT_INSERTED_NOTICE = "Inserted at the cursor. Undo with Ctrl+Z (Cmd+Z on Mac).";
-const OUTSIDE_WORD = "Drafting needs Microsoft Word: open Elefant from the Word ribbon.";
 const COPIED_NOTICE = "Copied.";
 const COPY_FAILED = "Couldn't copy. Select the draft and copy it yourself.";
 
@@ -36,6 +35,10 @@ interface DraftClauseProps {
 
 export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unavailable, copy = false }: DraftClauseProps) {
   const host = useHost();
+  const outlook = host.noun === "message";
+  const insertedNotice = outlook
+    ? "Inserted at the cursor in Outlook. Undo with Ctrl+Z (Cmd+Z on Mac)."
+    : DRAFT_INSERTED_NOTICE;
   const announce = useSendNotice();
   const wording = WORDING[kind];
   const [prompt, setPrompt] = useState("");
@@ -55,7 +58,9 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
     const description = prompt.trim();
     if (!description) return;
     if (!copy && !host.ready()) {
-      setError(OUTSIDE_WORD);
+      setError(outlook
+        ? "Drafting needs Outlook: open Elefant from an email in Outlook."
+        : "Drafting needs Microsoft Word: open Elefant from the Word ribbon.");
       return;
     }
     setDrafting(true);
@@ -77,14 +82,27 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
       const text = await draft(description, selected.trim() ? selected : "");
       // ItemChanged unmounts this draft: never insert the old reply into the new item.
       if (!active.current) return;
-      await host.insert(text);
+      try {
+        await host.insert(text);
+      } catch (err) {
+        if (!outlook) throw err;
+        if (!active.current) return;
+        setDrafted(text);
+        try {
+          await navigator.clipboard.writeText(text);
+          setNotice("Couldn't insert into Outlook. Copied the reply. Paste it into your message.");
+        } catch {
+          setError("Couldn't insert into Outlook. Select the draft and copy it yourself.");
+        }
+        return;
+      }
       const control = document.activeElement;
       if (control instanceof HTMLElement && control.matches("input, textarea, select, button")) {
         control.blur();
       }
-      setNotice(DRAFT_INSERTED_NOTICE);
+      setNotice(insertedNotice);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to draft clause");
+      setError(err instanceof Error ? err.message : `Failed to draft ${kind === "reply" ? "reply" : "clause"}`);
       // Out of allowance or credits, or not in the plan: the one place a plans link is useful (#98).
       setPlanLimit(err instanceof ApiError && isPlanLimit(err.reason));
     } finally {
@@ -139,7 +157,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         </div>
       )}
       {notice && <p className="text-xs text-success">{notice}</p>}
-      {(drafted || notice === DRAFT_INSERTED_NOTICE) && <AiDisclaimer />}
+      {(drafted || notice === insertedNotice) && <AiDisclaimer />}
       {error && (
         <p className="text-xs text-destructive">
           {error}

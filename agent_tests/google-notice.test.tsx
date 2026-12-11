@@ -16,8 +16,11 @@ import type { MeResponse } from "@/types/api";
 import { reviewFree, reviewPaid } from "@/api/review";
 import { draftClause } from "@/api/clauses";
 import { runDraft, runReply } from "@/lib/agent";
+import { GoogleNotice } from "@/components/GoogleNotice";
+import { setClickOnlySignIn } from "@/api/auth";
 
 const host = vi.hoisted(() => ({
+  noun: "document",
   composing: false,
   insert: vi.fn(async () => {}),
 }));
@@ -34,6 +37,7 @@ vi.mock("@/lib/mailbox", async (importOriginal) => ({
 }));
 vi.mock("@/store/host", () => ({
   useHost: () => ({
+    noun: host.noun,
     ready: () => true,
     selection: async () => "The Supplier shall deliver the Goods.",
     body: async () => "Please sign the NDA by Friday.",
@@ -90,8 +94,17 @@ beforeEach(() => {
   localStorage.setItem("elefant_send_ack_google", "1");
   localStorage.setItem("elefant_send_ack_elefant", "1");
   host.composing = false;
+  host.noun = "document";
+  setClickOnlySignIn(null);
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => { vi.unstubAllGlobals(); setClickOnlySignIn(null); });
+
+it.each(["Word", "Outlook", "Teams"])("names %s in the Google data-use notice", (name) => {
+  host.noun = name === "Outlook" ? "message" : "document";
+  if (name === "Teams") setClickOnlySignIn(async () => "token");
+  render(<GoogleNotice onAccept={() => {}} onCancel={() => {}} />);
+  expect(screen.getByRole("dialog")).toHaveTextContent(`This free review or draft runs on your own Google Gemini key. Your key and the text you provide go straight from ${name} to Google, not to Elefant.`);
+});
 
 describe.each(flows)("$name Google notice", (flow) => {
   beforeEach(() => { host.composing = flow.name === "mail reply"; });
@@ -100,7 +113,7 @@ describe.each(flows)("$name Google notice", (flow) => {
     render(pane(flow));
     send(flow);
     expect(await screen.findByRole("dialog", { name: HEADING })).toBeInTheDocument();
-    expect(screen.getByText("This free review runs on your own Google Gemini key. Your key and the text you selected go straight from Word to Google, not to Elefant.")).toBeInTheDocument();
+    expect(screen.getByText("This free review or draft runs on your own Google Gemini key. Your key and the text you provide go straight from Word to Google, not to Elefant.")).toBeInTheDocument();
     expect(screen.getByRole("dialog")).toHaveTextContent("If your key is unpaid, Google may use what you send to improve its products, and its reviewers may read it. For client work, use a paid-tier key.");
     expect(screen.getByRole("link", { name: "paid-tier key" })).toHaveAttribute("href", "https://ai.google.dev/gemini-api/terms");
     expect(flow.request).not.toHaveBeenCalled();

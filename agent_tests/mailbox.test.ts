@@ -137,6 +137,53 @@ describe("mailbox host", () => {
     expect(inserted).toEqual(["Thanks, agreed."]);
   });
 
+  it("renders Markdown as safe HTML for an HTML compose body", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: "" });
+    Object.assign(Office.CoercionType, { Html: "html" });
+    Object.assign(Office.context.mailbox.item.body, {
+      getTypeAsync: (done: (result: unknown) => void) => done({ status: "succeeded", value: "html" }),
+    });
+    const insert = vi.spyOn(Office.context.mailbox.item.body, "setSelectedDataAsync");
+    await MAIL_HOST.insert("# Reply\n\nThanks **very much** and *agreed*.\nSee [terms](https://example.com/terms?a=1&b=2).\n\n- First\n- Second\n\n1. One\n2. Two\n\n> Quoted\n\n```\nx < y\n```");
+    expect(insert.mock.calls[0][1]).toEqual({ coercionType: "html" });
+    const html = document.createElement("div");
+    html.innerHTML = inserted[0];
+    expect(html.querySelector("h1")).toHaveTextContent("Reply");
+    expect(html.querySelector("strong")).toHaveTextContent("very much");
+    expect(html.querySelector("em")).toHaveTextContent("agreed");
+    expect(html.querySelector("br")).not.toBeNull();
+    expect(html.querySelector("a")).toHaveAttribute("href", "https://example.com/terms?a=1&b=2");
+    expect([...html.querySelectorAll("ul li")].map((li) => li.textContent)).toEqual(["First", "Second"]);
+    expect(html.querySelectorAll("ol li")).toHaveLength(2);
+    expect(html.querySelector("blockquote")).toHaveTextContent("Quoted");
+    expect(html.querySelector("pre code")).toHaveTextContent("x < y");
+  });
+
+  it("escapes raw HTML and drops unsafe Markdown links and remote images", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: "" });
+    Object.assign(Office.CoercionType, { Html: "html" });
+    Object.assign(Office.context.mailbox.item.body, {
+      getTypeAsync: (done: (result: unknown) => void) => done({ status: "succeeded", value: "html" }),
+    });
+    await MAIL_HOST.insert('<script>alert(1)</script><img src=x onerror="alert(1)"> & [bad](javascript:alert) [encoded](java&#x73;cript:alert) ![pixel](https://example.com/pixel) [mail](mailto:lawyer@example.com)');
+    const html = document.createElement("div");
+    html.innerHTML = inserted[0];
+    expect(html.querySelector("script, img, iframe, svg, [onerror]")).toBeNull();
+    expect([...html.querySelectorAll("a")].map((a) => a.getAttribute("href"))).toEqual(["mailto:lawyer@example.com"]);
+    expect(html.textContent).toContain('<script>alert(1)</script><img src=x onerror="alert(1)"> & bad encoded pixel mail');
+  });
+
+  it("keeps Markdown as plain text for a text compose body", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: "" });
+    Object.assign(Office.context.mailbox.item.body, {
+      getTypeAsync: (done: (result: unknown) => void) => done({ status: "succeeded", value: Office.CoercionType.Text }),
+    });
+    const insert = vi.spyOn(Office.context.mailbox.item.body, "setSelectedDataAsync");
+    await MAIL_HOST.insert("Thanks **very much**.\nNext line.");
+    expect(inserted).toEqual(["Thanks **very much**.\nNext line."]);
+    expect(insert.mock.calls[0][1]).toEqual({ coercionType: Office.CoercionType.Text });
+  });
+
   it("rejects with Outlook's own message when a call fails", async () => {
     stubMailbox({ mode: "compose", body: "", failWith: "The item is not available." });
     await expect(MAIL_HOST.body()).rejects.toThrow("The item is not available.");

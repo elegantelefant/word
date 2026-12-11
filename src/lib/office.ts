@@ -22,10 +22,14 @@ export async function getDocumentBody(): Promise<string> {
 }
 
 export async function insertText(text: string, location: "replace" | "end" = "replace"): Promise<void> {
+  if (location === "replace" && typeof Office !== "undefined" &&
+    Office.context?.document?.mode !== undefined && Office.context.document.mode === Office.DocumentMode?.ReadOnly) {
+    throw new Error("This document is read-only. Switch to editing mode to replace text.");
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
     const selection = ctx.document.getSelection();
-    const insertLocation = location === "replace" ? (Word as any).InsertLocation.replace : (Word as any).InsertLocation.end;
+    const insertLocation = location === "replace" ? Word.InsertLocation.replace : Word.InsertLocation.end;
     // Appended drafts must not run into the document text after the cursor.
     const insertedText = location === "end" && !/[\r\n]$/.test(text) ? `${text}\r` : text;
     selection.insertText(insertedText, insertLocation);
@@ -55,11 +59,18 @@ function searchableText(text: string): string {
 
 /** Selects the first place `text` appears in the document; false when it does not appear. */
 export async function selectText(text: string): Promise<boolean> {
+  const query = searchableText(text);
+  if (!query) return false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
-    const matches = ctx.document.body.search(searchableText(text), { matchCase: true });
+    let matches = ctx.document.body.search(query, { matchCase: true });
     matches.load("items");
     await ctx.sync();
+    if (matches.items.length === 0) {
+      matches = ctx.document.body.search(query, { matchCase: false });
+      matches.load("items");
+      await ctx.sync();
+    }
     if (matches.items.length === 0) return false;
     matches.items[0].select();
     await ctx.sync();

@@ -15,6 +15,7 @@ vi.mock("@/api/auth", () => ({
   saveToken: vi.fn(),
   clearToken: vi.fn(),
   openLoginDialog: vi.fn(),
+  signInNeedsClick: vi.fn(() => false),
 }));
 
 vi.mock("@/lib/office", () => ({
@@ -95,6 +96,8 @@ describe("App", () => {
     fireEvent.click(screen.getByLabelText("Settings"));
     // Settings panel visible — shows API key section for free tier
     expect(screen.getByPlaceholderText("AIza...")).toBeInTheDocument();
+    const studio = screen.getByRole("link", { name: /^Google AI Studio/ });
+    expect(within(studio).getByRole("img", { name: "Opens outside Word" })).toBeInTheDocument();
 
     // Close settings via aria-label button
     fireEvent.click(screen.getByLabelText("Close"));
