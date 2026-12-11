@@ -26,7 +26,9 @@ export async function insertText(text: string, location: "replace" | "end" = "re
   return (Word as any).run(async (ctx: any) => {
     const selection = ctx.document.getSelection();
     const insertLocation = location === "replace" ? (Word as any).InsertLocation.replace : (Word as any).InsertLocation.end;
-    selection.insertText(text, insertLocation);
+    // Appended drafts must not run into the document text after the cursor.
+    const insertedText = location === "end" && !/[\r\n]$/.test(text) ? `${text}\r` : text;
+    selection.insertText(insertedText, insertLocation);
     await ctx.sync();
   });
 }
