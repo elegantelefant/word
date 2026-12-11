@@ -172,6 +172,14 @@ function ClausesContent({
     try {
       const selected = await getSelectedText();
       if (!isLatest()) return;
+      if (!selected.trim()) {
+        setError("Select some text in your document to suggest clauses.");
+        return;
+      }
+      if (selected.length > 10_000) {
+        setError("Select no more than 10,000 characters to suggest clauses.");
+        return;
+      }
       await announce("elefant");
       const suggestions = await suggestClause(activeDb, selected, token);
       if (!isLatest()) return;
