@@ -43,6 +43,19 @@ const activeConfig = readFileSync(nginxConfigPath, "utf8").replace(
 );
 
 describe("production nginx configuration", () => {
+  it("sends one Cache-Control header for assets with a one-year immutable cache", () => {
+    const assetsLocation = activeConfig.match(
+      /^ {4}location \/assets\/ \{\r?\n([\s\S]*?)^ {4}\}/m,
+    );
+
+    expect(assetsLocation).not.toBeNull();
+    const block = assetsLocation![1]!;
+    expect(block).not.toMatch(/\bexpires\s/);
+    const cacheControl = [...block.matchAll(/\badd_header\s+Cache-Control\s+([^;]+);/gi)]
+      .map((match) => match[1]!.trim());
+    expect(cacheControl).toEqual(['"max-age=31536000, public, immutable"']);
+  });
+
   it("sets the exact CSP at server level", () => {
     const matches = [
       ...activeConfig.matchAll(
