@@ -97,6 +97,8 @@ For detailed platform-specific instructions, see the [user installation guide](a
 
 Elefant also runs as a personal tab in Microsoft Teams. Build the app package with `pnpm teams:package`, which writes `teams/dist/elefant-teams-<version>.zip`. In Teams, select Apps → Manage your apps → Upload an app → Upload a custom app, then choose the zip. Your organisation must allow custom app uploads.
 
+Already added the Elefant tab from an earlier package? Remove it first (Apps → Manage your apps), then upload the new package as above.
+
 ## Versions
 
 The version is shown at the bottom of the task pane, for example v0.1.0. Please quote it in bug reports. Each manifest file has its own version number, which changes only when that manifest changes.
