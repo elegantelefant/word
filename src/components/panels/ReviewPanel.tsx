@@ -7,7 +7,7 @@ import { useAuth } from "@/store/auth";
 import { useUI } from "@/store/ui";
 import { reviewFree, reviewPaid, type FreeReviewResponse } from "@/api/review";
 import type { ReviewIssue, ReviewResponse, Tier } from "@/types/api";
-import { getSelectedText, getDocumentBody, insertText, isOfficeReady } from "@/lib/office";
+import { getSelectedText, getDocumentBody, insertText, selectText, isOfficeReady } from "@/lib/office";
 import { addToLocalHistory } from "@/lib/history";
 import { ApiError } from "@/api/client";
 import { isPlanLimit } from "@/lib/plan-features";
@@ -143,6 +143,15 @@ export function ReviewPanel() {
     }
   }
 
+  async function handleSelect(text: string) {
+    if (!inOffice) return;
+    try {
+      if (!await selectText(text)) setError("This text could not be found in the document.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to select text");
+    }
+  }
+
   return (
     <div className="space-y-3">
       {googleNotice}
@@ -226,13 +235,15 @@ export function ReviewPanel() {
       )}
 
       {/* Results */}
-      {result && <ReviewResults result={result} onInsert={handleInsert} />}
+      {result && <ReviewResults result={result} onInsert={inOffice ? handleInsert : undefined} onSelect={inOffice ? handleSelect : undefined} />}
     </div>
   );
 }
 
-/** Without onInsert there is no document to insert into, so suggestions show no Insert button. */
-export function ReviewResults({ result, onInsert }: { result: ReviewView; onInsert?: (text: string) => void }) {
+/** Callbacks expose document actions only in hosts with a document. */
+type DocumentActions = { onInsert?: (text: string) => void; onSelect?: (text: string) => void };
+
+export function ReviewResults({ result, onInsert, onSelect }: { result: ReviewView } & DocumentActions) {
   return (
     <div className="space-y-3">
       {result.note && <p className="text-xs text-muted-foreground">{result.note}</p>}
@@ -245,7 +256,26 @@ export function ReviewResults({ result, onInsert }: { result: ReviewView; onInse
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-muted-foreground">Issues ({result.issues.length})</h4>
           {result.issues.map((issue, i) => (
-            <IssueCard key={i} issue={issue} onInsert={onInsert} />
+            <IssueCard key={i} issue={issue} onInsert={onInsert} onSelect={onSelect} />
+          ))}
+        </div>
+      )}
+      {result.clauseDeviations && result.clauseDeviations.length > 0 && (
+        <div className="space-y-2">
+          <h4 className="text-xs font-semibold text-muted-foreground">Clause deviations ({result.clauseDeviations.length})</h4>
+          {result.clauseDeviations.map((deviation, i) => (
+            <IssueCard key={i} issue={{
+              title: deviation.clauseName,
+              targetQuote: deviation.documentLanguage,
+              severity: deviation.severity,
+              recommendation: deviation.recommendation,
+              explanation: deviation.rationale,
+              replacement: deviation.suggestedText,
+              sourceFilename: deviation.sourceFilename,
+            }} onInsert={onInsert} onSelect={onSelect}>
+              {deviation.savedClauseName && <p className="mt-1 text-xs text-muted-foreground">{deviation.savedClauseName}</p>}
+              {deviation.savedPosition && <p className="whitespace-pre-wrap text-xs text-muted-foreground">{deviation.savedPosition}</p>}
+            </IssueCard>
           ))}
         </div>
       )}
@@ -253,9 +283,9 @@ export function ReviewResults({ result, onInsert }: { result: ReviewView; onInse
   );
 }
 
-function IssueCard({ issue, onInsert }: { issue: ReviewIssueView; onInsert?: (text: string) => void }) {
+function IssueCard({ issue, onInsert, onSelect, children }: { issue: ReviewIssueView; children?: React.ReactNode } & DocumentActions) {
   const category = issue.category || "other";
-  const suggestion = issue.suggestion;
+  const suggestion = issue.replacement || issue.suggestion;
   return (
     <div className="rounded-md border border-border p-2.5">
       <div className="mb-1 flex items-start gap-1.5">
@@ -267,12 +297,26 @@ function IssueCard({ issue, onInsert }: { issue: ReviewIssueView; onInsert?: (te
             {issue.severity}
           </span>
         )}
-        <p className="flex-1 text-xs text-foreground">{issue.description}</p>
+        <div className="flex-1 text-xs text-foreground">
+          {issue.title && <h5 className="font-semibold">{issue.title}</h5>}
+          {issue.description && <p>{issue.description}</p>}
+        </div>
       </div>
       {issue.clauseReference && <p className="text-[10px] italic text-muted-foreground">"{issue.clauseReference}"</p>}
+      {issue.targetQuote && (
+        <div className="mt-1 space-y-1">
+          <p className="whitespace-pre-wrap text-xs italic text-muted-foreground">{issue.targetQuote}</p>
+          {onSelect && (
+            <button type="button" onClick={() => onSelect(issue.targetQuote!)} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-foreground hover:bg-accent/15">
+              Show in document
+            </button>
+          )}
+        </div>
+      )}
       {issue.explanation && <p className="mt-1 text-xs text-muted-foreground">{issue.explanation}</p>}
       {issue.sourceFilename && <p className="text-[10px] text-muted-foreground">{issue.sourceFilename}</p>}
-      {/* Recommendations describe a verdict; only BYOK suggestions are insertable. */}
+      {children}
+      {/* Recommendations describe a verdict; replacement text and BYOK suggestions are insertable. */}
       {issue.recommendation && (
         <span className="mt-1.5 inline-block rounded bg-success/10 px-1.5 py-0.5 text-[10px] font-medium uppercase text-success">
           {issue.recommendation}

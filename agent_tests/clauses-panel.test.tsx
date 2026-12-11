@@ -54,8 +54,8 @@ describe("ClausesPanel — paid tier", () => {
     vi.mocked(getSelectedText).mockClear();
     vi.mocked(insertText).mockClear();
     const suggestions = [
-      { id: "s2", name: "Zulu clause", content: "First suggested text", category: "Liability" },
-      { id: "s1", name: "Alpha clause", content: "Second suggested text" },
+      { clauseId: "s2", name: "Zulu clause", content: "First suggested text", similarity: 0.9, relevance: "Related", recommended: true },
+      { clauseId: "s1", name: "Alpha clause", content: "Second suggested text", similarity: 0.8, relevance: "Related", recommended: false },
     ];
     const fetchSpy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({ databases: [{ id: "db1" }, { id: "db2" }] })))
@@ -80,26 +80,73 @@ describe("ClausesPanel — paid tier", () => {
     expect(screen.getAllByRole("button", { name: /Zulu clause|Alpha clause/ }).map((button) => button.textContent))
       .toEqual(["Zulu clause+", "Alpha clause+"]);
     expect(screen.queryByText("Old clause")).not.toBeInTheDocument();
-    expect(screen.getByText("Liability")).toBeInTheDocument();
     fireEvent.click(screen.getByText("Zulu clause"));
     expect(screen.getByText("First suggested text")).toBeInTheDocument();
+    expect(screen.queryByText("Second suggested text")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Insert into document" }));
     await waitFor(() => expect(insertText).toHaveBeenCalledWith("First suggested text"));
+    fireEvent.click(screen.getByText("Alpha clause"));
+    expect(screen.queryByText("First suggested text")).not.toBeInTheDocument();
+    expect(screen.getByText("Second suggested text")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("Alpha clause"));
+    expect(screen.queryByText("Second suggested text")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["", "Select some text in your document to suggest clauses."],
+    ["   ", "Select some text in your document to suggest clauses."],
+    ["x".repeat(10_001), "Select no more than 10,000 characters to suggest clauses."],
+  ])("rejects an invalid selection without sending it (%#. case)", async (selection, message) => {
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue(selection);
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ databases: [{ id: "db1" }] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ clauses: [] })));
+    renderWithAuth(paidAuth);
+    await screen.findByText("No clauses in this database.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Suggest from selection" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeEnabled();
+  });
+
+  it("accepts a selection of exactly 10,000 characters", async () => {
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("x".repeat(10_000));
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ databases: [{ id: "db1" }] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ clauses: [] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ suggestions: [] })));
+    renderWithAuth(paidAuth);
+    await screen.findByText("No clauses in this database.");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Suggest from selection" }));
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(3));
+    expect(JSON.parse(String(fetchSpy.mock.calls[2]![1]?.body))).toEqual({ context: "x".repeat(10_000) });
   });
 
   it("shows the error line when suggestion fails", async () => {
     vi.mocked(isOfficeReady).mockReturnValue(true);
-    vi.spyOn(globalThis, "fetch")
+    vi.mocked(getSelectedText).mockResolvedValue("selected words");
+    let resolveClauses!: (response: Response) => void;
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
       .mockResolvedValueOnce(new Response(JSON.stringify({ databases: [{ id: "db1" }] })))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ clauses: [] })))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveClauses = resolve; }))
       .mockResolvedValueOnce(new Response("Suggestion failed", { status: 500 }));
 
     renderWithAuth(paidAuth);
+    await waitFor(() => expect(fetchSpy).toHaveBeenCalledTimes(2));
+    expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeDisabled();
+    await act(async () => { resolveClauses(new Response(JSON.stringify({ clauses: [] }))); });
     await screen.findByText("No clauses in this database.");
+    expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeEnabled();
     fireEvent.click(screen.getByRole("button", { name: "Suggest from selection" }));
 
     expect(await screen.findByText("Something went wrong while contacting Elefant. Please try again."))
       .toBeInTheDocument();
+    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(fetchSpy.mock.calls[2]![0]).toMatch(/\/clause-databases\/db1\/suggest$/);
     expect(screen.getByRole("button", { name: "Suggest from selection" })).toBeEnabled();
   });
 
