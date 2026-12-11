@@ -1,3 +1,5 @@
+> **Superseded:** [README.md — User installation](../README.md#user-installation) is the single canonical install guide. This document is retained for historical context only; its installation steps and URLs may be obsolete. Follow the README for current installation instructions.
+
 # Elefant Word Add-in — Installation Guide
 
 > **No admin rights, no App Store, no coding required.**
