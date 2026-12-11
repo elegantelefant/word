@@ -26,6 +26,25 @@ const attributeValue = (element: string, attribute: string, manifest: string) =>
   )?.[1];
 
 describe("production manifest metadata", () => {
+  it.each(["manifest.prod.xml", "manifest.xml"])("%s requires WordApi 1.1 before default settings", (name) => {
+    const manifest = readFileSync(resolve(process.cwd(), name), "utf8");
+    const document = new DOMParser().parseFromString(manifest, "application/xml");
+    expect(document.querySelector("parsererror")).toBeNull();
+    const requirements = document.querySelector("OfficeApp > Requirements")!;
+    expect(requirements).not.toBeNull();
+    expect(requirements.previousElementSibling!.localName).toBe("Hosts");
+    expect(requirements.nextElementSibling!.localName).toBe("DefaultSettings");
+    const sets = requirements.querySelectorAll("Sets > Set");
+    expect(sets).toHaveLength(1);
+    expect(sets[0]!.getAttribute("Name")).toBe("WordApi");
+    expect(sets[0]!.getAttribute("MinVersion")).toBe("1.1");
+  });
+
+  it.each([".env.example", "README.md"])("%s includes the API router path in VITE_API_URL", (name) => {
+    const contents = readFileSync(resolve(process.cwd(), name), "utf8");
+    expect(contents.match(/^VITE_API_URL=.+$/gm)).toEqual(["VITE_API_URL=https://elefant.legal/api/v4/api/v1"]);
+  });
+
   it("uses the same support and learn-more URLs in the development manifest", () => {
     expect(attributeValue("SupportUrl", "DefaultValue", developmentManifest)).toBe(
       attributeValue("SupportUrl", "DefaultValue", productionManifest),

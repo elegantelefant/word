@@ -89,6 +89,7 @@ describe("production nginx configuration", () => {
         "https://elefant.legal",
         "https://generativelanguage.googleapis.com",
         "https://res.cdn.office.net",
+        "https://storage.googleapis.com",
       ],
       "object-src": ["'none'"],
       "base-uri": ["'self'"],

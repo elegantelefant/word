@@ -182,7 +182,7 @@ git diff --check
 Copy `.env.example` to `.env`:
 
 ```env
-VITE_API_URL=https://elefant.legal/api/v4
+VITE_API_URL=https://elefant.legal/api/v4/api/v1
 # VITE_GEMINI_BASE_URL=
 ```
 
