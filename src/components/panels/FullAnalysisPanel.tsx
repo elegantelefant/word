@@ -1,6 +1,7 @@
 // ABOUTME: Full Analysis panel — fires parallel review + research jobs.
 // ABOUTME: Paid-only "nuclear option" for comprehensive document analysis.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useState, useRef } from "react";
 import { useAuth } from "@/store/auth";
 import { UpgradePrompt } from "@/components/UpgradePrompt";
@@ -102,7 +103,7 @@ function AnalysisContent({ token }: { token: string }) {
         disabled={status === "running"}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
-        {status === "running" ? "Analyzing..." : "Run Full Analysis"}
+        {status === "running" ? <><BreathMark pending size="sm" />Analyzing...</> : "Run Full Analysis"}
       </button>
 
       {error && <div className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</div>}

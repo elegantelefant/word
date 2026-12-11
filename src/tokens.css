@@ -41,6 +41,8 @@
 }
 
 :root {
+  --ease-breath: cubic-bezier(0.37, 0, 0.63, 1);
+  --duration-breath: 4000ms;
   --background: #F7FBFC;
   --foreground: #132C35;
   --card: #ffffff;

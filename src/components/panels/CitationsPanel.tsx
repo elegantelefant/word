@@ -1,6 +1,7 @@
 // ABOUTME: Citations tab — checks the selection (or the whole document or message) through Elefant's citation-check job.
 // ABOUTME: Labels each citation in plain words and can show it in the document; gated by the plan's citation limits.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/store/auth";
 import { PRICING_URL, useUpsell } from "@/store/upsell";
@@ -114,7 +115,7 @@ function CitationsContent({ token }: { token: string }) {
         disabled={checking}
         className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
-        {checking ? "Checking..." : "Check citations"}
+        {checking ? <><BreathMark pending size="sm" />Checking...</> : "Check citations"}
       </button>
 
       {error && (

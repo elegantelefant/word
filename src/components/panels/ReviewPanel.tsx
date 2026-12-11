@@ -1,6 +1,7 @@
 // ABOUTME: Review panel — select text in Word, send for AI review, display results.
 // ABOUTME: Free tier uses ADK-JS + Gemini in-browser; paid tier uses Elefant API with job polling.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useRef, useState } from "react";
 import { useSettings } from "@/store/settings";
 import { useAuth } from "@/store/auth";
@@ -178,7 +179,7 @@ export function ReviewPanel() {
         disabled={loading || !canReview}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
-        {loading ? "Reviewing..." : "Review Document"}
+        {loading ? <><BreathMark pending size="sm" />Reviewing...</> : "Review Document"}
       </button>
 
       {cancellable && (

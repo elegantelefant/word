@@ -1,6 +1,7 @@
 // ABOUTME: Mammoth panel — create and track legal requests from Word.
 // ABOUTME: Paid-only; shows create form + request list with status tracking.
 
+import { BreathMark } from "@/components/BreathMark";
 import { useState, useCallback } from "react";
 import { useAuth } from "@/store/auth";
 import { ApiError } from "@/api/client";
@@ -109,7 +110,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
           aria-label="Refresh requests"
           className="ml-auto rounded px-2 py-1 text-xs font-medium text-foreground hover:bg-accent/10 disabled:opacity-50"
         >
-          {loading ? "Refreshing..." : "Refresh"}
+          {loading ? <><BreathMark pending size="sm" />Refreshing...</> : "Refresh"}
         </button>
       </div>
 
@@ -225,7 +226,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         disabled={submitting}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
-        {submitting ? "Creating..." : "Create Request"}
+        {submitting ? <><BreathMark pending size="sm" />Creating...</> : "Create Request"}
       </button>
     </div>
   );
@@ -248,7 +249,7 @@ function RequestList({ requests, loading, onError }: {
     }
   }
 
-  if (loading) return <p className="text-xs text-muted-foreground">Loading requests...</p>;
+  if (loading) return <p className="text-xs text-muted-foreground"><BreathMark pending size="sm" />Loading requests...</p>;
 
   if (requests.length === 0) {
     return <p className="py-4 text-center text-xs text-muted-foreground">No legal requests yet.</p>;
@@ -261,6 +262,7 @@ function RequestList({ requests, loading, onError }: {
           <div className="flex items-start justify-between">
             <span className="text-xs font-medium text-foreground">{req.title}</span>
             <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[req.status] ?? "bg-muted"}`}>
+              {(req.status === "pending" || req.status === "in_progress") && <BreathMark pending size="sm" />}
               {req.status}
             </span>
           </div>
