@@ -4,8 +4,12 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { acknowledgeGoogleKey, googleKeyHash, hasGoogleAcknowledgement } from "@/store/settings";
+import { useHost } from "@/store/host";
+import { signInNeedsClick } from "@/api/auth";
 
 export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onCancel: () => void }) {
+  const host = useHost();
+  const hostName = signInNeedsClick() ? "Teams" : host.noun === "message" ? "Outlook" : "Word";
   const title = useId();
   const body = useId();
   const cancel = useRef<HTMLButtonElement>(null);
@@ -37,7 +41,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
       <div className="max-w-xs space-y-3">
         <h2 id={title} className="text-sm font-semibold text-foreground">Before you send this to Google</h2>
         <div id={body} className="space-y-3 text-xs leading-relaxed text-muted-foreground">
-          <p>This free review runs on your own Google Gemini key. Your key and the text you selected go straight from Word to Google, not to Elefant.</p>
+          <p>This free review or draft runs on your own Google Gemini key. Your key and the text you provide go straight from {hostName} to Google, not to Elefant.</p>
           <p>
             If your key is unpaid, Google may use what you send to improve its products, and its reviewers may read it. For client work, use a{" "}
             <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="text-link underline">paid-tier key</a>.

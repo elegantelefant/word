@@ -1,13 +1,15 @@
 // ABOUTME: Tests for SettingsPanel component rendering and interactions.
 // ABOUTME: Verifies Gemini settings, API-key data-use copy, and sign-in behavior.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { UpsellContext } from "@/store/upsell";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { SettingsContext, type SettingsContextValue } from "@/store/settings";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
 import { AUTH_INITIAL } from "@/store/auth";
+import { HostContext, WORD_HOST } from "@/store/host";
+import { setClickOnlySignIn } from "@/api/auth";
 
 const noop = () => {};
 const noopAsync = async () => {};
@@ -15,7 +17,9 @@ const noopAsync = async () => {};
 function renderSettings(
   settingsOverrides: Partial<SettingsContextValue> = {},
   authOverrides: Partial<AuthContextValue> = {},
+  hostName = "Word",
 ) {
+  setClickOnlySignIn(hostName === "Teams" ? async () => "token" : null);
   const settings: SettingsContextValue = {
     settings: { apiKey: "", model: "gemini-4-hydrogen" },
     updateSettings: vi.fn(),
@@ -33,7 +37,9 @@ function renderSettings(
     ...render(
       <SettingsContext value={settings}>
         <AuthContext value={auth}>
-          <SettingsPanel onClose={noop} />
+          <HostContext value={{ ...WORD_HOST, noun: hostName === "Outlook" ? "message" : "document" }}>
+            <SettingsPanel onClose={noop} />
+          </HostContext>
         </AuthContext>
       </SettingsContext>,
     ),
@@ -44,9 +50,21 @@ function renderSettings(
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  setClickOnlySignIn(null);
 });
+afterEach(() => setClickOnlySignIn(null));
 
 describe("SettingsPanel", () => {
+  it.each([
+    ["Word", "document content"], ["Outlook", "message content"], ["Teams", "pasted text and draft prompts"],
+  ])("uses %s labels for external links and data-use copy", (name, content) => {
+    renderSettings({}, {}, name);
+    for (const linkName of ["Google AI Studio", "Gemini API terms"]) {
+      const link = screen.getByRole("link", { name: new RegExp(`^${linkName}`) });
+      expect(within(link).getByRole("img", { name: `Opens outside ${name}` })).toBeInTheDocument();
+    }
+    expect(screen.getByText((_, element) => element?.tagName === "P" && element.textContent?.includes(`your API key and ${content} are sent to Google Gemini.`) === true)).toBeInTheDocument();
+  });
   it("renders settings header with close button", () => {
     renderSettings();
     expect(screen.getByText("Settings")).toBeInTheDocument();
@@ -221,7 +239,7 @@ describe("SettingsPanel", () => {
 
 describe("Teams Store rules", () => {
   it.each(["Google AI Studio", "Gemini API terms"])("marks the %s link as leaving the app with the pop-out icon", (name) => {
-    renderSettings();
+    renderSettings({}, {}, "Teams");
     const link = screen.getByRole("link", { name: new RegExp(`^${name}`) });
     expect(within(link).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
   });

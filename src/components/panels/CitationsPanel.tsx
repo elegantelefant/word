@@ -27,7 +27,6 @@ const STATUS_STYLES: Record<CitationStatus, string> = {
   uncertain: "bg-muted text-muted-foreground",
 };
 
-const OUTSIDE_WORD = "Checking citations needs Microsoft Word: open Elefant from the Word ribbon.";
 const NOT_IN_DOCUMENT = "Couldn't find this citation in the document.";
 const NEEDS_ACCOUNT = "Citation checking needs an Elefant account. Sign in from Settings.";
 
@@ -67,7 +66,9 @@ function CitationsContent({ token }: { token: string }) {
 
   async function handleCheck() {
     if (!host.ready()) {
-      setError(OUTSIDE_WORD);
+      setError(host.noun === "message"
+        ? "Checking citations needs Outlook: open Elefant from an email in Outlook."
+        : "Checking citations needs Microsoft Word: open Elefant from the Word ribbon.");
       return;
     }
     const controller = new AbortController();

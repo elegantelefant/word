@@ -2,7 +2,7 @@
 // ABOUTME: A fake Word host stands in for Office; selectText itself is the real code.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { selectText } from "@/lib/office";
+import { insertText, selectText } from "@/lib/office";
 
 function fakeWord(matches: number) {
   const searched: string[] = [];
@@ -22,6 +22,30 @@ function fakeWord(matches: number) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("selectText (#106)", () => {
+  it.each(["", " \t\n\u00a0"])("never searches or selects an empty citation %j", async (text) => {
+    const word = fakeWord(1);
+    const run = vi.spyOn(Word, "run");
+    await expect(selectText(text)).resolves.toBe(false);
+    expect(word.searched).toEqual([]);
+    expect(word.selected).toEqual([]);
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("retries a case-sensitive miss without matchCase and selects the result", async () => {
+    const select = vi.fn();
+    const search = vi.fn((_text: string, options: { matchCase: boolean }) => ({
+      load: vi.fn(), items: options.matchCase ? [] : [{ select }],
+    }));
+    const sync = vi.fn(async () => {});
+    vi.stubGlobal("Word", { run: async (fn: (ctx: unknown) => Promise<unknown>) => fn({ document: { body: { search } }, sync }) });
+    await expect(selectText("SMITH ^p v JONES")).resolves.toBe(true);
+    expect(search.mock.calls).toEqual([
+      ["SMITH ^^p v JONES", { matchCase: true }],
+      ["SMITH ^^p v JONES", { matchCase: false }],
+    ]);
+    expect(select).toHaveBeenCalledOnce();
+    expect(sync).toHaveBeenCalledTimes(3);
+  });
   it("selects the first place the text appears and says it found it", async () => {
     const word = fakeWord(2);
     await expect(selectText("[2020] SGCA 1")).resolves.toBe(true);
@@ -38,6 +62,27 @@ describe("selectText (#106)", () => {
     const word = fakeWord(1);
     await selectText("x".repeat(300));
     expect(word.searched[0]).toHaveLength(255);
+  });
+});
+
+describe("insertText read-only guard", () => {
+  it("refuses replace in ReadOnly mode before calling Word", async () => {
+    const run = vi.fn();
+    vi.stubGlobal("Office", { context: { document: { mode: "readOnly" } }, DocumentMode: { ReadOnly: "readOnly" } });
+    vi.stubGlobal("Word", { run });
+    await expect(insertText("Replacement")).rejects.toThrow("This document is read-only. Switch to editing mode to replace text.");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each(["readWrite", undefined])("allows replace when document mode is %s", async (mode) => {
+    const insert = vi.fn();
+    vi.stubGlobal("Office", { context: { document: { mode } }, DocumentMode: { ReadOnly: "readOnly" } });
+    vi.stubGlobal("Word", {
+      InsertLocation: { replace: "Replace", end: "End" },
+      run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
+    });
+    await insertText("Replacement");
+    expect(insert).toHaveBeenCalledWith("Replacement", "Replace");
   });
 });
 

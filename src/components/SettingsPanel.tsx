@@ -5,7 +5,8 @@ import { useState } from "react";
 import { useSettings } from "@/store/settings";
 import { useAuth } from "@/store/auth";
 import { GEMINI_MODELS } from "@/lib/models";
-import { getSavedToken } from "@/api/auth";
+import { getSavedToken, signInNeedsClick } from "@/api/auth";
+import { useHost } from "@/store/host";
 import { PolicyLinks } from "./PolicyLinks";
 import { PopOutIcon } from "./PopOutLink";
 import { useUpsell } from "@/store/upsell";
@@ -15,6 +16,9 @@ interface SettingsPanelProps {
 }
 
 export function SettingsPanel({ onClose }: SettingsPanelProps) {
+  const host = useHost();
+  const hostName = signInNeedsClick() ? "Teams" : host.noun === "message" ? "Outlook" : "Word";
+  const content = hostName === "Teams" ? "pasted text and draft prompts" : `${host.noun} content`;
   const { settings, updateSettings } = useSettings();
   const { tier, user, error, login, logout } = useAuth();
   const [keyVisible, setKeyVisible] = useState(false);
@@ -72,15 +76,15 @@ export function SettingsPanel({ onClose }: SettingsPanelProps) {
             <p className="mt-1.5 text-[11px] leading-relaxed text-muted-foreground">
               Get a free key from{" "}
               <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-link underline underline-offset-4 hover:text-link/80">
-                Google AI Studio<PopOutIcon label="Opens outside Teams" />
+                Google AI Studio<PopOutIcon label={`Opens outside ${hostName}`} />
               </a>
-              . Stored in this browser. When you review or draft for free, your API key and document content are sent to Google Gemini.
+              . Stored in this browser. When you review or draft for free, your API key and {content} are sent to Google Gemini.
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">
               Outside the EEA, Switzerland and UK, Google uses prompts and responses sent with unpaid keys to improve its
               products, and human reviewers may read them (
               <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener" className="inline-flex items-center gap-0.5 text-link underline underline-offset-4 hover:text-link/80">
-                Gemini API terms<PopOutIcon label="Opens outside Teams" />
+                Gemini API terms<PopOutIcon label={`Opens outside ${hostName}`} />
               </a>
               ). Use a paid-tier key for client work.
             </p>
