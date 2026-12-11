@@ -31,6 +31,57 @@ describe("Elefant icon assets", () => {
 });
 
 describe("production Outlook manifest", () => {
+  describe.each(["manifest.outlook.prod.xml", "manifest.outlook.xml"])("%s OAuth and pinning", (name) => {
+    const document = new DOMParser().parseFromString(read(name), "application/xml");
+    const xsi = "http://www.w3.org/2001/XMLSchema-instance";
+    const overrides = Array.from(document.getElementsByTagName("VersionOverrides"));
+
+    it("allows only the application and OAuth identity provider domains", () => {
+      expect(Array.from(document.querySelectorAll("AppDomains > AppDomain"), (domain) => domain.textContent)).toEqual([
+        "https://elefant.legal",
+        "https://accounts.google.com",
+        "https://login.microsoftonline.com",
+      ]);
+    });
+
+    it("nests self-contained pinnable read and compose commands inside the legacy overrides", () => {
+      expect(document.querySelector("parsererror")).toBeNull();
+      expect(overrides).toHaveLength(2);
+      const [legacy, pinnable] = overrides;
+      expect(legacy!.getAttributeNS(xsi, "type")).toBe("VersionOverridesV1_0");
+      expect(pinnable!.getAttributeNS(xsi, "type")).toBe("VersionOverridesV1_1");
+      expect(pinnable!.namespaceURI).toBe("http://schemas.microsoft.com/office/mailappversionoverrides/1.1");
+      expect(legacy!.lastElementChild).toBe(pinnable);
+      expect(legacy!.querySelector("Requirements > Sets")!.getAttribute("DefaultMinVersion")).toBe("1.4");
+      expect(legacy!.querySelector("Hosts")!.querySelector("SupportsPinning")).toBeNull();
+      expect(Array.from(pinnable!.children, (child) => child.localName)).toEqual(["Requirements", "Hosts", "Resources"]);
+      expect(pinnable!.querySelector("Requirements > Sets")!.getAttribute("DefaultMinVersion")).toBe("1.5");
+      expect(pinnable!.querySelector("Requirements > Sets > Set")!.getAttribute("Name")).toBe("Mailbox");
+
+      const surfaces = Array.from(pinnable!.querySelectorAll("ExtensionPoint"));
+      expect(surfaces.map((surface) => surface.getAttributeNS(xsi, "type"))).toEqual([
+        "MessageReadCommandSurface",
+        "MessageComposeCommandSurface",
+      ]);
+      for (const surface of surfaces) {
+        const action = surface.querySelector("Action")!;
+        expect(action.getAttributeNS(xsi, "type")).toBe("ShowTaskpane");
+        expect(Array.from(action.children, (child) => child.localName)).toEqual(["SourceLocation", "SupportsPinning"]);
+        expect(action.querySelector("SupportsPinning")!.textContent).toBe("true");
+      }
+
+      const resources = Array.from(pinnable!.querySelectorAll("Resources [id]"));
+      const resourceIds = resources.map((resource) => resource.getAttribute("id"));
+      for (const reference of pinnable!.querySelectorAll("[resid]")) {
+        expect(resourceIds).toContain(reference.getAttribute("resid"));
+      }
+      const taskpane = resources.find((resource) => resource.getAttribute("id") === "Taskpane.Url");
+      expect(taskpane!.getAttribute("DefaultValue")).toBe(
+        name === "manifest.outlook.prod.xml" ? "https://addin.elefant.legal/" : "https://localhost:3000/",
+      );
+    });
+  });
+
   it("has a GUID id distinct from the dev Outlook and both Word manifests", () => {
     const others = ["manifest.outlook.xml", "manifest.xml", "manifest.prod.xml"].map((name) => id(read(name)));
     expect(id(outlookProd)).toMatch(

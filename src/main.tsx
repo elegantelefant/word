@@ -32,7 +32,7 @@ if (typeof Office !== "undefined") {
     mount({ app: App, outlook: OutlookApp, landing: LandingPage }[chooseComponent(info.host, import.meta.env.DEV)]);
   });
 } else {
-  // Office.js failed to load. Inside Word that's a CDN problem, not a reason to
-  // tell an installed user to install it, so render the app.
-  mount(App);
+  // Without Office.js we cannot identify the host. Keep the local Word preview,
+  // but use the landing page in production so Outlook never gets Word-only UI.
+  mount(import.meta.env.DEV ? App : LandingPage);
 }
