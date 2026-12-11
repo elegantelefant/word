@@ -1,4 +1,4 @@
-/* ABOUTME: The web app's light design tokens (colours, radius, font), copied value for value; dark follows the host theme in #152. */
+/* ABOUTME: The web app's design tokens (colours light and dark, radius, font), copied value for value; dark is set from the host's theme. */
 /* ABOUTME: Source: elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css; agent_tests/design-tokens.test.ts pins them. */
 
 /* DM Sans latin, variable 400-700, self-hosted so the CSP's default-src 'self' covers it (licence: DMSans-OFL.txt). */
@@ -9,6 +9,9 @@
   font-display: swap;
   src: url("./assets/fonts/DMSans-latin.woff2") format("woff2");
 }
+
+/* src/lib/theme.ts puts `dark` on <html> from Word's, Outlook's or Teams' theme, never the computer's setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -58,6 +61,29 @@
   --input: #C6DDE4;
   --ring: #030213;
   --radius: 0.75rem;
+}
+
+:root.dark {
+  --background: #08141A;
+  --foreground: #E3F3F8;
+  --card: #0F1F27;
+  --card-foreground: #E3F3F8;
+  --primary: #030213;
+  --primary-foreground: #F7FBFC;
+  --link: #7E82C4;
+  --muted: #132630;
+  --muted-foreground: #BBD8E2;
+  --accent: #49C2E2;
+  --accent-foreground: #041015;
+  --destructive: #F06A5C;
+  --destructive-foreground: #041015;
+  --warning: #FBBF24;
+  --success: #7CC4A0;
+  --info: #6FB0DC;
+  --border: rgba(227, 243, 248, 0.1);
+  --input: #1B4151;
+  --ring: #7E82C4;
+  color-scheme: dark;
 }
 
 /* Bare `border` and focus outlines follow the tokens, as in the web app (main.css:26-32, theme.css:764-767). */

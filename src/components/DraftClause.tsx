@@ -107,7 +107,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         type="button"
         onClick={() => void handleDraft()}
         disabled={!!unavailable || drafting || !prompt.trim()}
-        className="rounded bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+        className="rounded bg-primary dark:bg-primary-foreground px-2 py-1 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {drafting ? "Drafting..." : wording.action}
       </button>
@@ -118,7 +118,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
           <button
             type="button"
             onClick={() => void handleCopy(drafted)}
-            className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium text-link hover:bg-accent/15"
+            className="rounded bg-accent/10 px-2 py-1 text-[10px] font-medium text-foreground hover:bg-accent/15"
           >
             Copy
           </button>

@@ -1,4 +1,4 @@
-// ABOUTME: The pane's tokens file carries the web app's light design tokens, value for value.
+// ABOUTME: The pane's tokens file carries the web app's light and dark design tokens, value for value.
 // ABOUTME: Expected values are copied from the monorepo at origin/dev; each list cites its file and lines.
 
 import { describe, it, expect } from "vitest";
@@ -31,6 +31,29 @@ const LIGHT: Record<string, string> = {
   "--radius": "0.75rem",
 };
 
+// elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:333-376 (.dark)
+const DARK: Record<string, string> = {
+  "--background": "#08141A",
+  "--foreground": "#E3F3F8",
+  "--card": "#0F1F27",
+  "--card-foreground": "#E3F3F8",
+  "--primary": "#030213",
+  "--primary-foreground": "#F7FBFC",
+  "--link": "#7E82C4",
+  "--muted": "#132630",
+  "--muted-foreground": "#BBD8E2",
+  "--accent": "#49C2E2",
+  "--accent-foreground": "#041015",
+  "--destructive": "#F06A5C",
+  "--destructive-foreground": "#041015",
+  "--warning": "#FBBF24",
+  "--success": "#7CC4A0",
+  "--info": "#6FB0DC",
+  "--border": "rgba(227, 243, 248, 0.1)",
+  "--input": "#1B4151",
+  "--ring": "#7E82C4",
+};
+
 // elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:41-44 and :61
 const THEME: Record<string, string> = {
   "--radius-sm": "calc(var(--radius) - 4px)",
@@ -51,6 +74,7 @@ function block(selector: string, from = 0): Record<string, string> {
 }
 
 const light = block(":root");
+const dark = block(":root.dark");
 const theme = block("@theme inline");
 
 describe("pane tokens equal the web app's", () => {
@@ -58,11 +82,20 @@ describe("pane tokens equal the web app's", () => {
     expect(light[name]).toBe(value);
   });
 
+  it.each(Object.entries(DARK))("dark %s is %s", (name, value) => {
+    expect(dark[name]).toBe(value);
+  });
+
+  // The `dark` class on <html> is set from the host's theme (src/lib/theme.ts); dark: utilities key on it.
+  it("the dark: variant keys on the dark class", () => {
+    expect(css).toContain("@custom-variant dark (&:where(.dark, .dark *));");
+  });
+
   it.each(Object.entries(THEME))("theme %s is %s", (name, value) => {
     expect(theme[name]).toBe(value);
   });
 
-  // Dark follows Word's and Teams' own theme (#152), never the computer's setting: until then, light only.
+  // Dark follows Word's, Outlook's and Teams' own theme (#152), never the computer's setting.
   it("ships no dark theme keyed to the computer's setting", () => {
     expect(css).not.toContain("prefers-color-scheme");
   });
@@ -96,6 +129,28 @@ describe("the pane uses the tokens", () => {
   // foreground on the same tints is 12.24:1 and 11.42:1.
   it("warning tints carry foreground text, for at least 4.5:1", () => {
     const low = sources.flatMap(({ f, text }) => [...text.matchAll(/\btext-warning\b/g)].map(() => f));
+    expect(low).toEqual([]);
+  });
+
+  // --primary is near-black in both themes, so in dark the fill flips as the web app's button does (ui/button/index.ts:14).
+  it("every primary button flips its fill in dark", () => {
+    const fixed = sources.flatMap(({ f, text }) =>
+      [...text.matchAll(/className="([^"]*\bbg-primary\b[^"]*)"/g)]
+        .filter(([, cls]) => !/\bdark:bg-primary-foreground\b/.test(cls) || !/\bdark:text-primary\b/.test(cls))
+        .map(() => f));
+    expect(fixed).toEqual([]);
+  });
+
+  // Dark --link on an accent tint is 3.53:1 to 4.44:1; foreground there is 11.07:1 or more.
+  it("accent tints carry foreground text, for at least 4.5:1 in dark", () => {
+    const low = sources.flatMap(({ f, text }) =>
+      [...text.matchAll(/"[^"]*\bbg-accent\/\d+[^"]*"/g)].filter(([cls]) => /\btext-link\b/.test(cls)).map(() => f));
+    expect(low).toEqual([]);
+  });
+
+  // Faded destructive text is 3.31:1 (/70) and 3.96:1 (/80) on the dark card, 3.36:1 and 4.16:1 in light.
+  it("destructive text is never faded", () => {
+    const low = sources.flatMap(({ f, text }) => [...text.matchAll(/\btext-destructive\/\d+/g)].map(() => f));
     expect(low).toEqual([]);
   });
 });

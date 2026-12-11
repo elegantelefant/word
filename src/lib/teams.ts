@@ -2,6 +2,7 @@
 // ABOUTME: The popup's last page reports {"token"} or {"error"} through authentication.notifySuccess.
 
 import { app, authentication, HostClientType } from "@microsoft/teams-js";
+import { followTeamsTheme } from "./theme";
 
 // Teams requires the popup's first page on the tab's own domain (listed in validDomains);
 // this page redirects to the Elefant sign-in.
@@ -24,6 +25,11 @@ export function upsellAllowed(clientType: Promise<string>): Promise<boolean> {
 /** Resolves false outside a Teams host, where app.initialize rejects. */
 export function startTeams(): Promise<boolean> {
   return app.initialize().then(() => true, () => false);
+}
+
+/** The tab's light or dark follows Teams' own theme, and its changes; with no context from Teams it stays light. */
+export function followTeamsTabTheme(): Promise<void> {
+  return followTeamsTheme(app).catch(() => undefined);
 }
 
 export function parseSignInResult(result: string): string {

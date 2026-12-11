@@ -122,7 +122,7 @@ const ELEFANT_MARK_PATHS = [
 
 function ElefantLogo() {
   return (
-    <svg width="23" height="18" viewBox="0 0 36 28" fill="none" aria-hidden="true" className="text-primary">
+    <svg width="23" height="18" viewBox="0 0 36 28" fill="none" aria-hidden="true" className="text-primary dark:text-foreground">
       {ELEFANT_MARK_PATHS.map((d) => <path key={d} d={d} fill="currentColor" />)}
     </svg>
   );
