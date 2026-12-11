@@ -27,7 +27,26 @@ describe("Outlook manifest", () => {
   });
 
   it("asks only to read and write the open item", () => {
-    expect(outlook).toMatch(/<Permissions>ReadWriteItem<\/Permissions>/);
+    const document = new DOMParser().parseFromString(outlook, "application/xml");
+    expect(Array.from(document.querySelectorAll("Permissions"), (permission) => permission.textContent)).toEqual([
+      "ReadWriteItem",
+    ]);
+    expect(outlook).not.toContain("ReadWriteMailbox");
+  });
+
+  it("enables shared folders and keeps both taskpanes pinnable inside VersionOverridesV1_1", () => {
+    const document = new DOMParser().parseFromString(outlook, "application/xml");
+    const overrides = Array.from(document.getElementsByTagName("VersionOverrides"));
+    const shared = overrides.find(
+      (override) => override.getAttributeNS("http://www.w3.org/2001/XMLSchema-instance", "type") === "VersionOverridesV1_1",
+    )!;
+    const desktop = shared.querySelector("Hosts > Host > DesktopFormFactor")!;
+    expect(desktop.querySelector("SupportsSharedFolders")!.textContent).toBe("true");
+    const actions = desktop.querySelectorAll("ExtensionPoint Action");
+    expect(actions).toHaveLength(2);
+    for (const action of actions) {
+      expect(action.querySelector("SupportsPinning")!.textContent).toBe("true");
+    }
   });
 
   it("opens the Outlook pane from both reading and writing a message", () => {

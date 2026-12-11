@@ -31,7 +31,7 @@ describe("Elefant icon assets", () => {
 });
 
 describe("production Outlook manifest", () => {
-  describe.each(["manifest.outlook.prod.xml", "manifest.outlook.xml"])("%s OAuth and pinning", (name) => {
+  describe.each(["manifest.outlook.prod.xml", "manifest.outlook.xml"])("%s OAuth, pinning and shared folders", (name) => {
     const document = new DOMParser().parseFromString(read(name), "application/xml");
     const xsi = "http://www.w3.org/2001/XMLSchema-instance";
     const overrides = Array.from(document.getElementsByTagName("VersionOverrides"));
@@ -42,6 +42,25 @@ describe("production Outlook manifest", () => {
         "https://accounts.google.com",
         "https://login.microsoftonline.com",
       ]);
+    });
+
+    it("enables shared folders only in VersionOverridesV1_1", () => {
+      const legacy = overrides.find((override) => override.getAttributeNS(xsi, "type") === "VersionOverridesV1_0")!;
+      const shared = overrides.find((override) => override.getAttributeNS(xsi, "type") === "VersionOverridesV1_1")!;
+      expect(legacy.querySelector("Hosts")!.querySelector("SupportsSharedFolders")).toBeNull();
+      const desktop = shared.querySelector("Hosts > Host > DesktopFormFactor")!;
+      expect(desktop.firstElementChild!.localName).toBe("SupportsSharedFolders");
+      expect(desktop.querySelector("SupportsSharedFolders")!.textContent).toBe("true");
+      expect(document.querySelectorAll("SupportsSharedFolders")).toHaveLength(1);
+    });
+
+    it("preserves ReadWriteItem permissions and the base Mailbox 1.4 requirement", () => {
+      const permissions = document.querySelectorAll("Permissions");
+      expect(Array.from(permissions, (permission) => permission.textContent)).toEqual(["ReadWriteItem"]);
+      expect(read(name)).not.toContain("ReadWriteMailbox");
+      const mailbox = document.documentElement.querySelector(":scope > Requirements > Sets > Set")!;
+      expect(mailbox.getAttribute("Name")).toBe("Mailbox");
+      expect(mailbox.getAttribute("MinVersion")).toBe("1.4");
     });
 
     it("nests self-contained pinnable read and compose commands inside the legacy overrides", () => {
@@ -90,8 +109,9 @@ describe("production Outlook manifest", () => {
     expect(others).not.toContain(id(outlookProd));
   });
 
-  it("ships version 1.0.1.0", () => {
-    expect(elementValue("Version", outlookProd)).toBe("1.0.1.0");
+  it("ships version 1.0.2.0 in dev and production", () => {
+    expect(elementValue("Version", outlookProd)).toBe("1.0.2.0");
+    expect(elementValue("Version", read("manifest.outlook.xml"))).toBe("1.0.2.0");
   });
 
   it.each(["manifest.outlook.prod.xml", "manifest.outlook.xml"])(
@@ -127,7 +147,6 @@ describe("production Outlook manifest", () => {
       manifest
         .replace(/^<!-- ABOUTME:.*$/gm, "")
         .replace(/<Id>[^<]+<\/Id>/, "")
-        .replace(/<Version>[^<]+<\/Version>/, "")
         .replace(/<ProviderName>[^<]+<\/ProviderName>/, "")
         .replace(/https:\/\/(localhost:3000|addin\.elefant\.legal)/g, "ORIGIN");
     expect(strip(outlookProd)).toBe(strip(read("manifest.outlook.xml")));

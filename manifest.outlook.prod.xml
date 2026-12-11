@@ -8,7 +8,7 @@
   xsi:type="MailApp">
 
   <Id>abcf232a-dbba-4f6e-a611-a174315b3dcb</Id>
-  <Version>1.0.1.0</Version>
+  <Version>1.0.2.0</Version>
   <ProviderName>Elegant Elephant Pte Ltd</ProviderName>
   <DefaultLocale>en-US</DefaultLocale>
   <DisplayName DefaultValue="Elefant for Outlook"/>
@@ -142,6 +142,7 @@
       <Hosts>
         <Host xsi:type="MailHost">
           <DesktopFormFactor>
+            <SupportsSharedFolders>true</SupportsSharedFolders>
             <ExtensionPoint xsi:type="MessageReadCommandSurface">
               <OfficeTab id="TabDefault">
                 <Group id="ElefantReadGroup">
