@@ -1,9 +1,9 @@
 // ABOUTME: Tests the Clauses tab for a signed-out user: drafting with their own Gemini key (BYOK).
-// ABOUTME: The Word boundary (lib/office) and the BYOK agent call (runDraft) are replaced; the panel is real.
+// ABOUTME: Uses the real panel and a fake BYOK agent; insertion regressions also exercise the real Word helper.
 
 import { webcrypto, createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { ClausesPanel } from "@/components/panels/ClausesPanel";
 import { AuthContext, AUTH_INITIAL } from "@/store/auth";
 import { SettingsContext } from "@/store/settings";
@@ -31,7 +31,7 @@ function renderFree({ apiKey = "AIza-test", upsell = true } = {}) {
 }
 
 beforeEach(() => {
-  vi.mocked(insertText).mockClear();
+  vi.mocked(insertText).mockReset().mockResolvedValue();
   vi.mocked(runDraft).mockReset();
   vi.mocked(isOfficeReady).mockReturnValue(true);
   localStorage.clear();
@@ -101,5 +101,81 @@ describe("ClausesPanel — signed out, own Gemini key", () => {
   it("drops that line where upsell is off", () => {
     renderFree({ upsell: false });
     expect(screen.queryByText(/Signed in, Elefant drafts with its own models/)).toBeNull();
+  });
+});
+
+describe("draft insertion regressions (#140)", () => {
+  it("separates the drafted clause from the following paragraph text in Word", async () => {
+    const office = await vi.importActual<typeof import("@/lib/office")>("@/lib/office");
+    let documentText = "The next sentence.";
+    const wordInsert = vi.fn((text: string, location: string) => {
+      expect(location).toBe("End");
+      documentText = text + documentText;
+    });
+    const sync = vi.fn(async () => {});
+    vi.stubGlobal("Word", {
+      InsertLocation: { end: "End", replace: "Replace" },
+      run: async (callback: (ctx: unknown) => Promise<void>) => callback({
+        document: { getSelection: () => ({ insertText: wordInsert }) }, sync,
+      }),
+    });
+    vi.mocked(insertText).mockImplementation(office.insertText);
+    vi.mocked(runDraft).mockResolvedValue("The Buyer shall pay within 30 days.");
+    renderFree();
+    fireEvent.change(screen.getByLabelText("Draft a clause"), { target: { value: "a payment clause" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
+
+    await screen.findByText("Inserted at the cursor. Undo with Ctrl+Z (Cmd+Z on Mac).");
+    expect(documentText).toBe("The Buyer shall pay within 30 days.\rThe next sentence.");
+    expect(wordInsert).toHaveBeenCalledTimes(1);
+    expect(sync).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["\r", "\n", "\r\n"])("preserves an existing trailing paragraph break %j", async (ending) => {
+    const office = await vi.importActual<typeof import("@/lib/office")>("@/lib/office");
+    const wordInsert = vi.fn();
+    vi.stubGlobal("Word", {
+      InsertLocation: { end: "End", replace: "Replace" },
+      run: async (callback: (ctx: unknown) => Promise<void>) => callback({
+        document: { getSelection: () => ({ insertText: wordInsert }) }, sync: async () => {},
+      }),
+    });
+    await office.insertText(`Drafted clause.${ending}`, "end");
+    expect(wordInsert).toHaveBeenCalledWith(`Drafted clause.${ending}`, "End");
+    await office.insertText("Inline replacement.");
+    expect(wordInsert).toHaveBeenLastCalledWith("Inline replacement.", "Replace");
+  });
+
+  it.each(["textarea", "input", "select", "button"])("blurs the active %s only after successful insertion", async (tag) => {
+    let finishInsert!: () => void;
+    vi.mocked(insertText).mockImplementation(() => new Promise<void>((resolve) => { finishInsert = resolve; }));
+    vi.mocked(runDraft).mockResolvedValue("Drafted clause.");
+    const { container } = renderFree();
+    const prompt = screen.getByLabelText("Draft a clause");
+    fireEvent.change(prompt, { target: { value: "a payment clause" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
+    const control = tag === "textarea" ? prompt : document.createElement(tag);
+    if (control !== prompt) container.append(control);
+    (control as HTMLElement).focus();
+    await waitFor(() => expect(insertText).toHaveBeenCalled());
+    expect(control).toHaveFocus();
+
+    await act(async () => finishInsert());
+    expect(control).not.toHaveFocus();
+    expect(screen.getByText("Inserted at the cursor. Undo with Ctrl+Z (Cmd+Z on Mac).")).toBeInTheDocument();
+  });
+
+  it("keeps the prompt focused and shows no undo notice when insertion fails", async () => {
+    vi.mocked(insertText).mockRejectedValue(new Error("Word insertion failed."));
+    vi.mocked(runDraft).mockResolvedValue("Drafted clause.");
+    renderFree();
+    const prompt = screen.getByLabelText("Draft a clause");
+    fireEvent.change(prompt, { target: { value: "a payment clause" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
+    prompt.focus();
+
+    await screen.findByText("Word insertion failed.");
+    expect(prompt).toHaveFocus();
+    expect(screen.queryByText("Inserted at the cursor. Undo with Ctrl+Z (Cmd+Z on Mac).")).toBeNull();
   });
 });

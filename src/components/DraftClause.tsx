@@ -78,6 +78,10 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
       // ItemChanged unmounts this draft: never insert the old reply into the new item.
       if (!active.current) return;
       await host.insert(text);
+      const control = document.activeElement;
+      if (control instanceof HTMLElement && control.matches("input, textarea, select, button")) {
+        control.blur();
+      }
       setNotice(DRAFT_INSERTED_NOTICE);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to draft clause");
