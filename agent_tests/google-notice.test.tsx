@@ -27,7 +27,11 @@ vi.mock("@/lib/office", () => ({
   getDocumentBody: async () => "The Supplier shall deliver the Goods.",
   insertText: vi.fn(),
 }));
-vi.mock("@/lib/mailbox", () => ({ isMailboxReady: () => true, isComposing: () => host.composing }));
+vi.mock("@/lib/mailbox", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/mailbox")>(),
+  isMailboxReady: () => true,
+  isComposing: () => host.composing,
+}));
 vi.mock("@/store/host", () => ({
   useHost: () => ({
     ready: () => true,

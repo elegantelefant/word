@@ -79,11 +79,13 @@ function CitationsContent({ token }: { token: string }) {
     try {
       const selected = (await host.selection()).trim();
       const text = selected || (await host.body()).trim();
+      if (controller.signal.aborted) return;
       if (!text) {
         setError(`This ${host.noun} doesn't have any text to check.`);
         return;
       }
       await announce("elefant");
+      if (controller.signal.aborted) return;
       const found = await checkCitations(text, token, controller.signal);
       if (!controller.signal.aborted) setFindings(found);
     } catch (err) {

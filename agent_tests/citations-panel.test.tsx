@@ -1,12 +1,15 @@
 // ABOUTME: Tests the Citations tab: gated from /me limits, plain status words, and showing a citation in Word.
 // ABOUTME: Only fetch (real proxy body shape) and lib/office (Word) are replaced; panel, client and poller are real.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { CitationsPanel } from "@/components/panels/CitationsPanel";
 import { AuthContext, AUTH_INITIAL, type AuthContextValue } from "@/store/auth";
 import { UpsellContext } from "@/store/upsell";
 import { getDocumentBody, selectText } from "@/lib/office";
+import { HostContext } from "@/store/host";
+import { MAIL_HOST } from "@/lib/mailbox";
+import { stubMailbox } from "./mailbox-stub";
 import type { MeResponse } from "@/types/api";
 
 vi.mock("@/lib/office", () => ({
@@ -19,11 +22,11 @@ vi.mock("@/lib/office", () => ({
 const meWith = (citationChecksMonthly: number) =>
   ({ user: { id: "u", email: "e", name: "n" }, org: null, entitlements: { plan: "pro", citationChecksMonthly, citationChecksDaily: citationChecksMonthly ? 12 : 0 } }) as unknown as MeResponse;
 
-function renderPanel({ signedIn = true, user = meWith(60), upsell = true } = {}) {
+function renderPanel({ signedIn = true, user = meWith(60), upsell = true, outlook = false } = {}) {
   const auth: AuthContextValue = signedIn
     ? { ...AUTH_INITIAL, token: "tok", tier: "paid", user, login: async () => {}, logout: () => {} }
     : { ...AUTH_INITIAL, login: async () => {}, logout: () => {} };
-  return render(<UpsellContext value={upsell}><AuthContext value={auth}><CitationsPanel /></AuthContext></UpsellContext>);
+  return render(<UpsellContext value={upsell}><AuthContext value={auth}>{outlook ? <HostContext value={MAIL_HOST}><CitationsPanel /></HostContext> : <CitationsPanel />}</AuthContext></UpsellContext>);
 }
 
 const jobFlow = (results: unknown[]) =>
@@ -38,6 +41,8 @@ beforeEach(() => {
   vi.mocked(getDocumentBody).mockResolvedValue("As held in [2020] SGCA 1 and [2031] SGHC 999, the term is implied.");
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("CitationsPanel (#106)", () => {
   it("asks a signed-out user to sign in, quietly", () => {
@@ -202,6 +207,27 @@ describe("CitationsPanel robustness (#106)", () => {
     renderPanel();
     fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
     expect(await screen.findByText("Checking citations needs Microsoft Word: open Elefant from the Word ribbon.")).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("Outlook empty selections (#161)", () => {
+  it("checks the body when compose selection is invalid", async () => {
+    stubMailbox({ mode: "compose", body: "See [2020] SGCA 1." });
+    Office.context.mailbox.item.getSelectedDataAsync = () => { throw Object.assign(new Error("Invalid selection"), { name: "InvalidSelection" }); };
+    const fetchSpy = jobFlow([]);
+    renderPanel({ outlook: true });
+    fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
+    await screen.findByText("No citations found in the text.");
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]![1]?.body))).toEqual({ text: "See [2020] SGCA 1." });
+  });
+
+  it("makes no request when neither selection nor body has text", async () => {
+    stubMailbox({ mode: "compose", body: "   " });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("Unexpected request", { status: 422 }));
+    renderPanel({ outlook: true });
+    fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
+    expect(await screen.findByText("This message doesn't have any text to check.")).toBeInTheDocument();
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

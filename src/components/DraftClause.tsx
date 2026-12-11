@@ -1,7 +1,7 @@
 // ABOUTME: Draft one clause (Word) or one email reply (Outlook): insert it at the cursor, or show it to copy where there is no document (Teams).
 // ABOUTME: The caller supplies the drafter: Elefant's API when signed in, the user's own Gemini key otherwise.
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHost } from "@/store/host";
 import { useSendNotice, type Destination } from "@/components/SendNotice";
 import { ApiError } from "@/api/client";
@@ -45,6 +45,11 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
   const [planLimit, setPlanLimit] = useState(false);
   const [drafted, setDrafted] = useState<string | null>(null);
   const upsell = useUpsell();
+  const active = useRef(true);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
 
   async function handleDraft() {
     const description = prompt.trim();
@@ -66,8 +71,13 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         return;
       }
       const selected = await host.selection();
+      if (!active.current) return;
       await announce(sendsTo);
-      await host.insert(await draft(description, selected));
+      if (!active.current) return;
+      const text = await draft(description, selected.trim() ? selected : "");
+      // ItemChanged unmounts this draft: never insert the old reply into the new item.
+      if (!active.current) return;
+      await host.insert(text);
       setNotice(DRAFT_INSERTED_NOTICE);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to draft clause");

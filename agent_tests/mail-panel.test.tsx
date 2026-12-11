@@ -3,7 +3,8 @@
 
 import { webcrypto, createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
+import { act, render, screen, fireEvent, within, waitFor } from "@testing-library/react";
+import { DraftClause } from "@/components/DraftClause";
 import { MailPanel } from "@/components/panels/MailPanel";
 import { OutlookApp } from "@/OutlookApp";
 import { AuthContext, AUTH_INITIAL, type AuthContextValue } from "@/store/auth";
@@ -98,6 +99,30 @@ describe("Outlook pane while writing", () => {
     expect(vi.mocked(runReply)).toHaveBeenCalledWith("key", "gemini-3.8-flash", "accept the deadline", THREAD);
   });
 
+  it("drafts from the prompt alone when the selection is whitespace", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: THREAD });
+    Office.context.mailbox.item.getSelectedDataAsync = vi.fn((_type, done) => {
+      done({ status: "succeeded", value: { data: "  \n ", sourceProperty: "body" } });
+    });
+    const draft = vi.fn(async () => "Drafted clause");
+    render(<HostContext value={MAIL_HOST}><DraftClause draft={draft} sendsTo="elefant" /></HostContext>);
+    fireEvent.change(screen.getByLabelText("Draft a clause"), { target: { value: "Payment terms" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
+    await screen.findByText(/^Inserted at the cursor\./);
+    expect(draft).toHaveBeenCalledWith("Payment terms", "");
+    expect(inserted).toEqual(["Drafted clause"]);
+  });
+
+  it("drafts a reply when Outlook reports InvalidSelection", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: THREAD });
+    Office.context.mailbox.item.getSelectedDataAsync = () => { throw Object.assign(new Error("Invalid selection"), { name: "InvalidSelection" }); };
+    renderPanel({ apiKey: "key" });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+    await screen.findByText(/^Inserted at the cursor\./);
+    expect(inserted).toEqual(["Thank you, Thursday suits us."]);
+  });
+
   it("checks the citations in the draft through Elefant, with no 'show in document' link", async () => {
     stubMailbox({ mode: "compose", body: THREAD });
     jobFlow({ jobType: "citation_check", total: 1, results: [{ citation: "[2020] SGCA 1", status: "verified" }] });
@@ -140,6 +165,27 @@ describe("Outlook pane while reading", () => {
     expect(screen.getByRole("button", { name: "Summarise this thread" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Draft reply" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Check citations" })).toBeNull();
+  });
+
+  it.each([true, false])("blocks a whitespace-only body before sending (signed in: %s)", async (signedIn) => {
+    stubMailbox({ mode: "read", body: "  \n " });
+    Object.assign(Office.context.mailbox.item, { subject: "An empty email" });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ message: "Unexpected request" }, 422));
+    vi.mocked(runReview).mockClear();
+    renderPanel({ signedIn, apiKey: "key" });
+    fireEvent.click(screen.getByRole("button", { name: "Summarise this thread" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("This message doesn't have any text to summarise.");
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(runReview).not.toHaveBeenCalled();
+  });
+
+  it.each(["reviewRequestsMonthly", "reviewRequestsDaily"])("shows UpgradePrompt for zero %s", (limit) => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ message: "Unexpected request" }, 422));
+    renderPanel({ signedIn: true, user: meWith({ [limit]: 0 }) });
+    expect(screen.getByText(/^Summarising isn't included in your plan\./)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Summarise this thread" })).toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it("asks for a Gemini key before summarising signed out", () => {
@@ -223,6 +269,88 @@ describe("Outlook pane while reading", () => {
     fireEvent.click(screen.getByRole("button", { name: "Summarise this thread" }));
 
     expect(await screen.findByRole("alert")).toHaveTextContent("The item is not available.");
+  });
+});
+
+describe("Outlook ItemChanged", () => {
+  function watchItemChanges() {
+    const addHandlerAsync = vi.fn();
+    const removeHandlerAsync = vi.fn();
+    Object.assign(Office, { EventType: { ItemChanged: "olkItemChanged" } });
+    Object.assign(Office.context.mailbox, { addHandlerAsync, removeHandlerAsync });
+    return {
+      change(mode: "read" | "compose", body: string) {
+        const mailbox = Office.context.mailbox;
+        const next = stubMailbox({ mode, body });
+        mailbox.item = Office.context.mailbox.item;
+        Office.context.mailbox = mailbox;
+        act(() => addHandlerAsync.mock.calls[0][1]());
+        return next;
+      },
+      addHandlerAsync, removeHandlerAsync,
+    };
+  }
+
+  it("refreshes mode, clears old results, and unsubscribes", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const events = watchItemChanges();
+    const { unmount } = renderPanel({ apiKey: "key" });
+    fireEvent.click(screen.getByRole("button", { name: "Summarise this thread" }));
+    await screen.findByText("Acme asks for signature by Friday.");
+    events.change("read", "Another message");
+    expect(screen.queryByText("Acme asks for signature by Friday.")).toBeNull();
+    events.change("compose", "New draft");
+    expect(screen.getByRole("button", { name: "Draft reply" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Summarise this thread" })).toBeNull();
+    expect(events.addHandlerAsync).toHaveBeenCalledOnce();
+    unmount();
+    expect(events.removeHandlerAsync).toHaveBeenCalledWith("olkItemChanged", { handler: events.addHandlerAsync.mock.calls[0][1] });
+  });
+
+  it("aborts a pending free summary on ItemChanged", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const events = watchItemChanges();
+    let signal: AbortSignal | undefined;
+    vi.mocked(runReview).mockImplementationOnce((_key, _model, _text, _instructions, seenSignal) => {
+      signal = seenSignal;
+      return new Promise(() => {});
+    });
+    renderPanel({ apiKey: "key" });
+    fireEvent.click(screen.getByRole("button", { name: "Summarise this thread" }));
+    await waitFor(() => expect(signal).toBeDefined());
+    events.change("read", "Another message");
+    expect(signal!.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Summarise this thread" })).toBeEnabled();
+  });
+
+  it("does not send an old citation check after ItemChanged during selection", async () => {
+    stubMailbox({ mode: "compose", body: THREAD });
+    const events = watchItemChanges();
+    let finish!: (result: unknown) => void;
+    Office.context.mailbox.item.getSelectedDataAsync = vi.fn((_type, done) => { finish = done; });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(json({ message: "Unexpected request" }, 422));
+    renderPanel({ signedIn: true });
+    fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
+    events.change("compose", "Another draft");
+    await act(async () => finish({ status: "succeeded", value: { data: "Old citation", sourceProperty: "body" } }));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Check citations" })).toBeEnabled();
+  });
+
+  it("does not insert a pending reply into a newly opened draft", async () => {
+    const { inserted } = stubMailbox({ mode: "compose", body: THREAD });
+    const events = watchItemChanges();
+    let finish!: (text: string) => void;
+    vi.mocked(runReply).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    renderPanel({ apiKey: "key" });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "agree" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+    await waitFor(() => expect(finish).toBeDefined());
+    const next = events.change("compose", "New draft");
+    await act(async () => finish("Old reply"));
+    expect(inserted).toEqual([]);
+    expect(next.inserted).toEqual([]);
+    expect(screen.queryByText(/^Inserted at the cursor\./)).toBeNull();
   });
 });
 
