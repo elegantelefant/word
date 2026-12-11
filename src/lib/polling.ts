@@ -1,5 +1,5 @@
 // ABOUTME: Generic async job polling utility for Elefant API jobs.
-// ABOUTME: Polls GET /jobs/{id} until completed or failed, then fetches result.
+// ABOUTME: Fetches the result on completion; stops immediately on failure or cancellation.
 
 import type { Job, JobResult } from "@/types/api";
 import { apiFetch, ApiError, NetworkError } from "@/api/client";
@@ -34,6 +34,10 @@ export async function pollForResult(
 
     if (job?.status === "failed") {
       throw new Error(job.error ?? "Job failed");
+    }
+
+    if (job?.status === "cancelled") {
+      throw new Error(job.error ?? "Job cancelled");
     }
 
     await new Promise<void>((resolve) => {

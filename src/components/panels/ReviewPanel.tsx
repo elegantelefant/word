@@ -167,6 +167,7 @@ export function ReviewPanel() {
         value={instructions}
         onChange={(e) => setInstructions(e.target.value)}
         placeholder="Review instructions (optional)..."
+        aria-label="Review instructions (optional)"
         rows={2}
         className="w-full resize-none rounded-md border border-border px-2.5 py-2 text-xs transition-colors focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring/50"
       />
@@ -202,13 +203,13 @@ export function ReviewPanel() {
 
       {/* Error */}
       {error && (
-        <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+        <div role="alert" className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
           <span className="flex-1">
             {error}
             {upsell && planLimit && (
               <>
                 {" "}
-                <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+                <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
                   See plans
                 </a>
               </>

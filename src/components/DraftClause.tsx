@@ -7,6 +7,8 @@ import { useSendNotice, type Destination } from "@/components/SendNotice";
 import { ApiError } from "@/api/client";
 import { isPlanLimit } from "@/lib/plan-features";
 import { PRICING_URL, useUpsell } from "@/store/upsell";
+import { AiDisclaimer } from "@/components/AiDisclaimer";
+import { PopOutLink } from "@/components/PopOutLink";
 
 const DRAFT_INSERTED_NOTICE = "Inserted at the cursor. Undo with Ctrl+Z (Cmd+Z on Mac).";
 const OUTSIDE_WORD = "Drafting needs Microsoft Word: open Elefant from the Word ribbon.";
@@ -123,15 +125,14 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         </div>
       )}
       {notice && <p className="text-xs text-success">{notice}</p>}
+      {(drafted || notice === DRAFT_INSERTED_NOTICE) && <AiDisclaimer />}
       {error && (
         <p className="text-xs text-destructive">
           {error}
           {upsell && planLimit && (
             <>
               {" "}
-              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
-                See plans
-              </a>
+              <PopOutLink href={PRICING_URL}>See plans</PopOutLink>
             </>
           )}
         </p>

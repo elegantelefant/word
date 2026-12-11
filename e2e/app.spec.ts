@@ -11,10 +11,10 @@ test.describe("App loads and renders", () => {
 
     const nav = page.locator("nav");
     for (const label of ["Review", "Clauses", "Mammoth", "History"]) {
-      await expect(nav.getByRole("button", { name: label })).toBeVisible();
+      await expect(nav.getByRole("tab", { name: label })).toBeVisible();
     }
     // Full Analysis stays hidden unless the build sets VITE_FULL_ANALYSIS (#43).
-    await expect(nav.getByRole("button", { name: "Analysis" })).toHaveCount(0);
+    await expect(nav.getByRole("tab", { name: "Analysis" })).toHaveCount(0);
   });
 
   test("shows footer with version and Free tier", async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe("App loads and renders", () => {
   test("defaults to Review tab active", async ({ page }) => {
     await page.goto("/");
     // Review tab in nav should have active styling
-    const reviewTab = page.locator("nav").getByRole("button", { name: "Review" });
+    const reviewTab = page.locator("nav").getByRole("tab", { name: "Review" });
     await expect(reviewTab).toHaveClass(/border-ring/);
     // Review panel content should be visible (the action button is in main)
     await expect(page.locator("main").getByRole("button", { name: "Review Document" })).toBeVisible();
@@ -39,11 +39,11 @@ test.describe("Tab navigation", () => {
     const nav = page.locator("nav");
 
     // Click History tab
-    await nav.getByRole("button", { name: "History" }).click();
+    await nav.getByRole("tab", { name: "History" }).click();
     await expect(page.getByText("No review history yet")).toBeVisible();
 
     // Click back to Review
-    await nav.getByRole("button", { name: "Review" }).click();
+    await nav.getByRole("tab", { name: "Review" }).click();
     await expect(page.getByPlaceholder("Review instructions")).toBeVisible();
   });
 
@@ -51,7 +51,7 @@ test.describe("Tab navigation", () => {
     await page.goto("/");
     const nav = page.locator("nav");
 
-    await nav.getByRole("button", { name: "Clauses" }).click();
+    await nav.getByRole("tab", { name: "Clauses" }).click();
     await expect(page.getByText(/^Clause search comes with Elefant.s paid plans\./)).toBeVisible();
     await expect(page.getByRole("link", { name: "see plans" })).toHaveAttribute("href", "https://elefant.legal/pricing");
   });
@@ -67,7 +67,7 @@ test.describe("Tab navigation", () => {
     const nav = page.locator("nav");
 
     for (const label of ["Mammoth"]) {
-      const tab = nav.getByRole("button", { name: label });
+      const tab = nav.getByRole("tab", { name: label });
       const svg = tab.locator("svg");
       await expect(svg).toBeVisible();
     }
@@ -190,7 +190,7 @@ test.describe("Settings panel", () => {
 test.describe("History panel (free tier)", () => {
   test("shows empty state", async ({ page }) => {
     await page.goto("/");
-    await page.locator("nav").getByRole("button", { name: "History" }).click();
+    await page.locator("nav").getByRole("tab", { name: "History" }).click();
     await expect(page.getByText("No review history yet")).toBeVisible();
   });
 });
@@ -235,7 +235,7 @@ test.describe("Visual quality and UX", () => {
 
     // Check that tab labels are visible
     for (const label of ["Review", "History"]) {
-      await expect(nav.getByRole("button", { name: label })).toBeVisible();
+      await expect(nav.getByRole("tab", { name: label })).toBeVisible();
     }
 
     // Check font size is reasonable
@@ -251,7 +251,7 @@ test.describe("Visual quality and UX", () => {
   test("locked tabs have no not-allowed cursor, since they open (#97)", async ({ page }) => {
     await page.goto("/");
 
-    const clausesTab = page.locator("nav").getByRole("button", { name: "Clauses" });
+    const clausesTab = page.locator("nav").getByRole("tab", { name: "Clauses" });
     const cursor = await clausesTab.evaluate((el) => getComputedStyle(el).cursor);
     expect(cursor).not.toBe("not-allowed");
   });
@@ -311,7 +311,7 @@ test.describe("Accessibility basics", () => {
 test.describe("Citations tab (#106)", () => {
   test("opens to one quiet line for a signed-out user", async ({ page }) => {
     await page.goto("/");
-    await page.locator("nav").getByRole("button", { name: /Citations/ }).click();
+    await page.locator("nav").getByRole("tab", { name: /Citations/ }).click();
     await expect(page.getByText("Citation checking needs an Elefant account. Sign in from Settings.")).toBeVisible();
   });
 });

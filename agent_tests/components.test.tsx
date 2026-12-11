@@ -52,6 +52,18 @@ describe("Layout", () => {
     expect(screen.getByText("content")).toBeInTheDocument();
   });
 
+  it("exposes the tab bar as a tablist whose active tab is selected", () => {
+    renderLayout(
+      <Layout activeTab="clauses" onTabChange={() => {}} onSettingsClick={() => {}}>
+        <div />
+      </Layout>,
+    );
+
+    expect(screen.getByRole("tablist")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Clauses" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tab", { name: "Review" })).toHaveAttribute("aria-selected", "false");
+  });
+
   it("renders the Analysis tab when the feature flag is true", () => {
     vi.stubEnv("VITE_FULL_ANALYSIS", "true");
     renderLayout(
@@ -109,7 +121,7 @@ describe("Layout", () => {
       </Layout>,
     );
 
-    fireEvent.click(screen.getByRole("button", { name: /Clauses/ }));
+    fireEvent.click(screen.getByRole("tab", { name: /Clauses/ }));
     expect(onChange).toHaveBeenCalledWith("clauses");
   });
 
@@ -178,6 +190,6 @@ describe("Clauses tab for free users (BYOK drafting)", () => {
         </Layout>
       </AuthContext>,
     );
-    expect(screen.getByRole("button", { name: "Clauses" })).toHaveAccessibleName("Clauses");
+    expect(screen.getByRole("tab", { name: "Clauses" })).toHaveAccessibleName("Clauses");
   });
 });

@@ -78,6 +78,11 @@ describe("ReviewPanel — rendering", () => {
     expect(screen.getByText("Review Document")).toBeInTheDocument();
   });
 
+  it("names the instructions field with its placeholder's words", () => {
+    renderPanel();
+    expect(screen.getByRole("textbox", { name: "Review instructions (optional)" })).toBeInTheDocument();
+  });
+
   it("disables review button when no API key (free tier)", () => {
     renderPanel({ settings: { apiKey: "", model: "gemini-2.5-flash" } });
 
@@ -297,6 +302,7 @@ describe("ReviewPanel — error handling", () => {
     await waitFor(() => {
       expect(screen.getByText("API key invalid")).toBeInTheDocument();
     });
+    expect(screen.getByRole("alert")).toHaveTextContent("API key invalid");
 
     // Button should be re-enabled after error
     expect(screen.getByText("Review Document")).not.toBeDisabled();

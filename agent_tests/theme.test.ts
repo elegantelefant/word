@@ -2,7 +2,15 @@
 // ABOUTME: Office and Teams are plain stubs shaped like their SDKs; the computer's own setting is never read.
 
 import { describe, it, expect, beforeEach, vi } from "vitest";
+import { app } from "@microsoft/teams-js";
 import { followOfficeTheme, followTeamsTheme } from "@/lib/theme";
+import { followTeamsTabTheme } from "@/lib/teams";
+
+vi.mock("@microsoft/teams-js", () => ({
+  app: { getContext: vi.fn(), registerOnThemeChangeHandler: vi.fn() },
+  authentication: {},
+  HostClientType: { ios: "ios", ipados: "ipados", android: "android" },
+}));
 
 const isDark = () => document.documentElement.classList.contains("dark");
 
@@ -41,6 +49,7 @@ function teams(theme: string) {
 }
 
 beforeEach(() => {
+  vi.clearAllMocks();
   document.documentElement.classList.remove("dark");
   // A computer set to dark: the pane must ignore it.
   window.matchMedia = vi.fn(() => ({ matches: true, addEventListener: () => {} })) as unknown as typeof window.matchMedia;
@@ -88,6 +97,20 @@ describe("inside Word and Outlook", () => {
 });
 
 describe("inside the Teams tab", () => {
+  it.each(["rejects", "throws"])("stays light and resolves when Teams getContext %s", async (failure) => {
+    if (failure === "rejects") {
+      vi.mocked(app.getContext).mockRejectedValueOnce(new Error("Teams context unavailable"));
+    } else {
+      vi.mocked(app.getContext).mockImplementationOnce(() => { throw new Error("Teams context unavailable"); });
+    }
+
+    await expect(followTeamsTabTheme()).resolves.toBeUndefined();
+    expect(app.getContext).toHaveBeenCalledOnce();
+    expect(isDark()).toBe(false);
+    expect(app.registerOnThemeChangeHandler).not.toHaveBeenCalled();
+    expect(window.matchMedia).not.toHaveBeenCalled();
+  });
+
   it("is dark under Teams' dark theme", async () => {
     await followTeamsTheme(teams("dark").app);
     expect(isDark()).toBe(true);

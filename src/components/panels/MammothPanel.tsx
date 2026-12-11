@@ -177,6 +177,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         value={title}
         onChange={(e) => setTitle(e.target.value)}
         placeholder="Request title..."
+        aria-label="Request title"
         className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
 
@@ -205,6 +206,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
         value={description}
         onChange={(e) => setDescription(e.target.value)}
         placeholder="Description / context..."
+        aria-label="Description / context"
         rows={4}
         className="w-full resize-none rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />

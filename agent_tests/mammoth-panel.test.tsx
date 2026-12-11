@@ -193,6 +193,8 @@ describe("MammothPanel — paid tier", () => {
     // Switch to create view
     fireEvent.click(screen.getByText("+ New"));
     expect(screen.getByPlaceholderText("Request title...")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Request title" })).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Description / context" })).toBeInTheDocument();
     expect(screen.getByText("Create Request")).toBeInTheDocument();
 
     // Switch back to list
@@ -214,6 +216,9 @@ describe("MammothPanel — paid tier", () => {
 
     const selects = screen.getAllByRole("combobox");
     expect(selects).toHaveLength(2);
+    // With no visible labels or placeholders, the brief requires no new wording.
+    expect(selects[0]).not.toHaveAttribute("aria-label");
+    expect(selects[1]).not.toHaveAttribute("aria-label");
 
     // Type selector
     const typeOptions = [...selects[0]!.querySelectorAll("option")].map((o) => o.textContent);

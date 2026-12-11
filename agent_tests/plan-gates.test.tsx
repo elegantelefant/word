@@ -67,7 +67,9 @@ describe("Clauses tab on Lite (#98)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
 
     const line = (await screen.findByText(/^You've used up this period's allowance\./)).closest("p")!;
-    expect(within(line).getByRole("link", { name: "See plans" })).toHaveAttribute("href", "https://elefant.legal/pricing");
+    const plans = within(line).getByRole("link", { name: /^See plans/ });
+    expect(plans).toHaveAttribute("href", "https://elefant.legal/pricing");
+    expect(within(plans).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
   });
 
   it("shows no plans link for an error a plan would not fix", async () => {
@@ -113,7 +115,7 @@ describe("More plan gates (#98)", () => {
 
   it("keeps the lock on the Mammoth tab for a plan without Mammoth", () => {
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, withLimits({ mammothAccess: 0 }));
-    expect(screen.getByRole("button", { name: /Mammoth/ })).toHaveAccessibleName("Mammoth, not switched on for your organisation");
+    expect(screen.getByRole("tab", { name: /Mammoth/ })).toHaveAccessibleName("Mammoth, not switched on for your organisation");
   });
 
   it("offers no Draft button to a plan whose drafting limit is 0", () => {
@@ -138,7 +140,8 @@ describe("More plan gates (#98)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
     const first = (await screen.findByText(/^You're out of credits\./)).closest("p")!;
-    expect(within(first).getByRole("link", { name: "See plans" })).toBeInTheDocument();
+    const plans = within(first).getByRole("link", { name: /^See plans/ });
+    expect(within(plans).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Draft clause" }));
     const second = await screen.findByText("Something went wrong while contacting Elefant. Please try again.");
@@ -202,12 +205,12 @@ describe("Citations tab (#106)", () => {
   it("is in the tab bar and locked for a plan without citation checks", () => {
     const user = { ...LITE_ME, entitlements: { ...LITE_ME.entitlements, citationChecksMonthly: 0, citationChecksDaily: 0 } } as unknown as MeResponse;
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, user);
-    expect(screen.getByRole("button", { name: /Citations/ })).toHaveAccessibleName("Citations, not in your plan");
+    expect(screen.getByRole("tab", { name: /Citations/ })).toHaveAccessibleName("Citations, not in your plan");
   });
 
   it("is unlocked for a plan with citation checks", () => {
     const user = { ...LITE_ME, entitlements: { ...LITE_ME.entitlements, citationChecksMonthly: 60, citationChecksDaily: 12 } } as unknown as MeResponse;
     renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, user);
-    expect(screen.getByRole("button", { name: /Citations/ })).toHaveAccessibleName("Citations");
+    expect(screen.getByRole("tab", { name: /Citations/ })).toHaveAccessibleName("Citations");
   });
 });

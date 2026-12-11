@@ -308,3 +308,27 @@ describe("click-only sign-in (Teams)", () => {
     expect(signInNeedsClick()).toBe(true);
   });
 });
+
+describe("reauth prompt", () => {
+  it("keeps failed sign-in retryable and prevents duplicate clicks while pending", async () => {
+    const { showReauthPrompt } = await import("@/api/auth");
+    let reject!: (error: Error) => void;
+    const signIn = vi.fn(() => new Promise<void>((_, fail) => { reject = fail; }));
+    const remove = showReauthPrompt(signIn, false);
+    try {
+      const button = document.querySelector<HTMLButtonElement>('button')!;
+      expect(document.querySelector('[role="status"]')).toHaveTextContent("Your Elefant session is ending. Sign in again to keep using your account.");
+      button.click();
+      button.click();
+      expect(signIn).toHaveBeenCalledTimes(1);
+      expect(button).toBeDisabled();
+      reject(new Error("Popup blocked"));
+      await vi.waitFor(() => expect(button).toBeEnabled());
+      expect(document.querySelector('[role="status"]')).toHaveTextContent("Sign-in didn't finish. Click Sign in again to try again.");
+      expect(button).toHaveTextContent("Sign in again");
+    } finally {
+      remove();
+    }
+    expect(document.querySelector('[role="status"]')).toBeNull();
+  });
+});

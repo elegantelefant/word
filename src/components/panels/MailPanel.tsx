@@ -148,12 +148,12 @@ function ThreadSummary() {
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
       {summary !== null && <p role="status" className="whitespace-pre-wrap text-xs text-foreground">{summary}</p>}
       {error && (
-        <p className="text-xs text-destructive">
+        <p role="alert" className="text-xs text-destructive">
           {error}
           {upsell && planLimit && (
             <>
               {" "}
-              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link hover:underline">
+              <a href={PRICING_URL} target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
                 See plans
               </a>
             </>
