@@ -18,6 +18,13 @@ const section = (heading: string) => {
 };
 
 describe("README front door (#123)", () => {
+  it("keeps README as the single canonical install guide", () => {
+    expect(section("## User installation")).not.toBe("");
+    expect(read("agent_docs/2026-03-05-user-install-guide.md").split("\n")[0]).toBe(
+      "> **Superseded:** [README.md — User installation](../README.md#user-installation) is the single canonical install guide. This document is retained for historical context only; its installation steps and URLs may be obsolete. Follow the README for current installation instructions.",
+    );
+  });
+
   it("has a Teams section that names pnpm teams:package", () => {
     expect(section("### Microsoft Teams")).toContain("`pnpm teams:package`");
   });
