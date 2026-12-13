@@ -4,7 +4,7 @@
 import { webcrypto, createHash } from "node:crypto";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ReviewPanel } from "@/components/panels/ReviewPanel";
+import { ReviewPanel, ReviewResults } from "@/components/panels/ReviewPanel";
 import { SettingsContext, type SettingsContextValue } from "@/store/settings";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
 import { AUTH_INITIAL } from "@/store/auth";
@@ -21,6 +21,7 @@ vi.mock("@/lib/office", () => ({
   getSelectedText: vi.fn(),
   getDocumentBody: vi.fn(),
   insertText: vi.fn(),
+  selectText: vi.fn(),
 }));
 
 vi.mock("@/lib/history", () => ({
@@ -270,6 +271,58 @@ describe("ReviewPanel — a slow or busy Gemini (#111, #115)", () => {
 });
 
 describe("ReviewPanel — paid-tier review", () => {
+  const paidResult = {
+    summary: "Paid findings",
+    issues: [{ title: "Uncapped liability", description: "Exposure is unlimited", targetQuote: "without limit", replacement: "up to fees paid", recommendation: "amend" }],
+    clauseDeviations: [{ clauseName: "Notice period", documentLanguage: "Immediate termination", severity: "high", recommendation: "amend", rationale: "Shorter than saved position", suggestedText: "Give 30 days notice", savedPosition: "30 days", savedClauseName: "Standard notice", savedClauseId: "saved-1", sourceFilename: "agreement.docx" }],
+  };
+
+  it("renders paid findings and connects quote selection and replacement insertion to Word", async () => {
+    const { isOfficeReady, getSelectedText, selectText, insertText } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("Contract text for paid review");
+    vi.mocked(selectText).mockResolvedValue(true);
+    const { reviewPaid } = await import("@/api/review");
+    vi.mocked(reviewPaid).mockResolvedValue(paidResult);
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+    fireEvent.click(screen.getByText("Review Document"));
+    expect(await screen.findByText("Uncapped liability")).toBeInTheDocument();
+    expect(screen.getByText("Exposure is unlimited")).toBeInTheDocument();
+    expect(screen.getByText(/without limit/)).toBeInTheDocument();
+    expect(screen.getByText("up to fees paid")).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole("button", { name: "Show in document" })[0]!);
+    await waitFor(() => expect(selectText).toHaveBeenCalledWith("without limit"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Insert" })[0]!);
+    await waitFor(() => expect(insertText).toHaveBeenCalledWith("up to fees paid"));
+    for (const text of ["Clause deviations (1)", "Notice period", "Immediate termination", "high", "Shorter than saved position", "Give 30 days notice", "30 days", "Standard notice", "agreement.docx"]) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+    fireEvent.click(screen.getAllByRole("button", { name: "Insert" })[1]!);
+    await waitFor(() => expect(insertText).toHaveBeenCalledWith("Give 30 days notice"));
+  });
+
+  it("shows paid text without document actions when no callbacks are supplied", () => {
+    render(<ReviewResults result={paidResult} />);
+    expect(screen.getByText("up to fees paid")).toBeInTheDocument();
+    expect(screen.getByText("Notice period")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Insert" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Show in document" })).not.toBeInTheDocument();
+  });
+
+  it.each([false, new Error("Word selection failed")])("reports a quote that cannot be selected (%s)", async (outcome) => {
+    const { isOfficeReady, getSelectedText, selectText } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("Contract text for paid review");
+    if (outcome instanceof Error) vi.mocked(selectText).mockRejectedValue(outcome);
+    else vi.mocked(selectText).mockResolvedValue(outcome);
+    const { reviewPaid } = await import("@/api/review");
+    vi.mocked(reviewPaid).mockResolvedValue(paidResult);
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+    fireEvent.click(screen.getByText("Review Document"));
+    fireEvent.click((await screen.findAllByRole("button", { name: "Show in document" }))[0]!);
+    expect(await screen.findByRole("alert")).toHaveTextContent(outcome instanceof Error ? outcome.message : "This text could not be found in the document.");
+  });
+
   it("calls reviewPaid when authenticated", async () => {
     const { isOfficeReady, getSelectedText } = await import("@/lib/office");
     vi.mocked(isOfficeReady).mockReturnValue(true);

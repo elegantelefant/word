@@ -7,10 +7,18 @@ import { getJobResultResponse } from "@/api/generated/schemas";
 import { apiFetch } from "./client";
 import { pollForResult } from "@/lib/polling";
 
-// The generated result union starts with ResearchResult, MultiReviewResult,
-// DraftResult, ReviewResult. Keep their contract fields and optionality while
-// accepting older payloads without jobType and preserving future fields.
-const [researchContract, , , reviewContract] = getJobResultResponse.shape.result.unwrap().options[0].options;
+// Find contracts by their discriminator so generated union ordering can change.
+// Keep accepting older payloads without jobType and preserving future fields.
+const resultContracts = getJobResultResponse.shape.result.unwrap().options[0].options;
+function resultContract<T extends "review" | "research">(jobType: T) {
+  const contract = resultContracts.find((schema): schema is Extract<
+    typeof resultContracts[number], { shape: { jobType: z.ZodLiteral<T> } }
+  > => schema.shape.jobType.value === jobType);
+  if (!contract) throw new Error(`Missing ${jobType} job result contract`);
+  return contract;
+}
+const reviewContract = resultContract("review");
+const researchContract = resultContract("research");
 const reviewResultSchema = reviewContract.extend({
   jobType: reviewContract.shape.jobType.optional(),
   issues: reviewContract.shape.issues.unwrap().element.passthrough().array().optional(),

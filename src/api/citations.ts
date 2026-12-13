@@ -20,6 +20,7 @@ const resultSchema = z.object({
     citation: z.string().optional(),
     status: z.string().optional(),
     sourceUrl: z.string().nullable().optional(),
+    source_url: z.string().nullable().optional(),
   }).passthrough()).optional(),
 }).passthrough();
 
@@ -35,7 +36,7 @@ export async function checkCitations(text: string, token: string, signal?: Abort
       ? [{
           citation: item.citation,
           status: (STATUSES.includes(item.status ?? "") ? item.status : "uncertain") as CitationStatus,
-          sourceUrl: item.sourceUrl ?? null,
+          sourceUrl: item.sourceUrl ?? item.source_url ?? null,
         }]
       : [],
   );

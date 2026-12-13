@@ -15,6 +15,18 @@ const jobFlow = (result: unknown) =>
     .mockResolvedValueOnce(new Response(JSON.stringify({ id: "c1", status: "completed", result })));
 
 describe("checkCitations (#106)", () => {
+  it("maps snake-case source URLs with camel-case precedence and null fallback", async () => {
+    jobFlow({ results: [
+      { citation: "A", source_url: "https://example.com/a" },
+      { citation: "B", sourceUrl: "https://example.com/b", source_url: "https://example.com/old" },
+      { citation: "C", sourceUrl: null, source_url: "https://example.com/c" },
+      { citation: "D", source_url: null },
+    ] });
+    expect((await checkCitations("text", "tok")).map((item) => item.sourceUrl)).toEqual([
+      "https://example.com/a", "https://example.com/b", "https://example.com/c", null,
+    ]);
+  });
+
   it("posts the document text to the citation-check route and returns each citation with its status", async () => {
     const fetchSpy = jobFlow({
       jobType: "citation_check",

@@ -3,6 +3,9 @@
 
 import { apiFetch } from "./client";
 import { pollForResult } from "@/lib/polling";
+import type { ClauseSuggestRequest, ClauseSuggestResponse, ClauseSuggestion } from "@/api/generated/client";
+
+export type { ClauseSuggestRequest, ClauseSuggestResponse, ClauseSuggestion };
 
 export interface ClauseDatabase {
   id: string;
@@ -42,12 +45,16 @@ export async function suggestClause(
   context: string,
   token: string,
 ): Promise<Clause[]> {
-  const res = await apiFetch<{ suggestions: Clause[] }>(
+  const res = await apiFetch<ClauseSuggestResponse>(
     `/clause-databases/${databaseId}/suggest`,
     token,
-    { method: "POST", body: { context } },
+    { method: "POST", body: { context } satisfies ClauseSuggestRequest },
   );
-  return res.suggestions ?? [];
+  return (res.suggestions ?? []).map((clause) => ({
+    id: clause.clauseId,
+    name: clause.name,
+    content: clause.content,
+  }));
 }
 
 export async function draftClause(
