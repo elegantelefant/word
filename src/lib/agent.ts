@@ -13,6 +13,10 @@ For each issue found, classify it as one of:
 - style: drafting style or consistency issue
 - other: other notable observation
 
+For a finding about existing text, location must be an exact verbatim quote from the document, not a section label.
+When possible, suggestion must be the replacement text for that quote, ready to apply.
+For missing provisions without existing text, omit location.
+
 Be thorough but concise. Focus on actionable findings.`;
 
 export const reviewSchema = z.object({
@@ -21,8 +25,8 @@ export const reviewSchema = z.object({
     z.object({
       message: z.string().describe("Description of the issue"),
       kind: z.enum(["risk", "ambiguity", "missing", "style", "other"]),
-      location: z.string().optional().describe("Where in the text this issue appears"),
-      suggestion: z.string().optional().describe("Suggested fix or improvement"),
+      location: z.string().optional().describe("Exact verbatim document quote to anchor this finding; omit when no existing text applies"),
+      suggestion: z.string().optional().describe("Replacement text for the quoted location, ready to apply"),
     }),
   ),
 });

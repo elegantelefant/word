@@ -8,7 +8,7 @@ import { useAuth } from "@/store/auth";
 import { useUI } from "@/store/ui";
 import { reviewFree, reviewPaid, type FreeReviewResponse } from "@/api/review";
 import type { ReviewIssue, ReviewResponse, Tier } from "@/types/api";
-import { getSelectedText, getDocumentBody, insertText, selectText, isOfficeReady } from "@/lib/office";
+import { getSelectedText, getDocumentBody, insertText, selectText, addReviewComment, applyReviewChange, isOfficeReady } from "@/lib/office";
 import { addToLocalHistory } from "@/lib/history";
 import { ApiError } from "@/api/client";
 import { isPlanLimit } from "@/lib/plan-features";
@@ -29,7 +29,7 @@ function freeReviewView(result: FreeReviewResponse, model: string): ReviewView {
       category: issue.kind ?? "other",
       severity: "",
       recommendation: "",
-      clauseReference: issue.location ?? "",
+      targetQuote: issue.location || undefined,
       sourceFilename: "",
       description: issue.message,
       explanation: "",
@@ -73,6 +73,9 @@ export function ReviewPanel() {
   const [instructions, setInstructions] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [actionStatus, setActionStatus] = useState<string | null>(null);
+  const [acting, setActing] = useState(false);
+  const actionPending = useRef(false);
   const [planLimit, setPlanLimit] = useState(false);
   const upsell = useUpsell();
   const announce = useSendNotice();
@@ -90,6 +93,7 @@ export function ReviewPanel() {
     setError(null);
     setPlanLimit(false);
     setResult(null);
+    setActionStatus(null);
 
     try {
       const text = inOffice
@@ -153,6 +157,28 @@ export function ReviewPanel() {
     }
   }
 
+  async function handleFindingAction(quote: string, text: string, action: "comment" | "apply") {
+    if (!inOffice || actionPending.current) return;
+    actionPending.current = true;
+    setActing(true);
+    setError(null);
+    setActionStatus(null);
+    try {
+      if (action === "comment") {
+        const outcome = await addReviewComment(quote, text);
+        if (outcome === "not-found") setError("This text could not be found in the document.");
+        else setActionStatus(outcome === "added" ? "Comment added." : "Comments are unavailable in this document. The quoted text is selected; use the finding above.");
+      } else if (await applyReviewChange(quote, text)) {
+        setActionStatus("Change applied with Track Changes.");
+      } else setError("This text could not be found in the document.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Document action failed");
+    } finally {
+      actionPending.current = false;
+      setActing(false);
+    }
+  }
+
   return (
     <div className="space-y-3">
       {googleNotice}
@@ -185,7 +211,7 @@ export function ReviewPanel() {
       {/* Review button */}
       <button
         onClick={handleReview}
-        disabled={loading || !canReview}
+        disabled={loading || acting || !canReview}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2.5 text-xs font-medium text-primary-foreground dark:text-primary shadow-sm transition-colors hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:cursor-not-allowed disabled:opacity-50"
       >
         {loading ? <><BreathMark pending size="sm" />Reviewing...</> : "Review Document"}
@@ -236,15 +262,31 @@ export function ReviewPanel() {
       )}
 
       {/* Results */}
-      {result && <ReviewResults result={result} onInsert={inOffice ? handleInsert : undefined} onSelect={inOffice ? handleSelect : undefined} />}
+      {actionStatus && <p role="status" className="text-xs text-muted-foreground">{actionStatus}</p>}
+      {result && (
+        <ReviewResults
+          result={result}
+          onInsert={inOffice ? handleInsert : undefined}
+          onSelect={inOffice ? handleSelect : undefined}
+          onComment={inOffice ? (quote, text) => { void handleFindingAction(quote, text, "comment"); } : undefined}
+          onApply={inOffice ? (quote, text) => { void handleFindingAction(quote, text, "apply"); } : undefined}
+          acting={acting}
+        />
+      )}
     </div>
   );
 }
 
 /** Callbacks expose document actions only in hosts with a document. */
-type DocumentActions = { onInsert?: (text: string) => void; onSelect?: (text: string) => void };
+type DocumentActions = {
+  onInsert?: (text: string) => void;
+  onSelect?: (text: string) => void;
+  onComment?: (quote: string, comment: string) => void;
+  onApply?: (quote: string, replacement: string) => void;
+  acting?: boolean;
+};
 
-export function ReviewResults({ result, onInsert, onSelect }: { result: ReviewView } & DocumentActions) {
+export function ReviewResults({ result, ...actions }: { result: ReviewView } & DocumentActions) {
   return (
     <div className="space-y-3">
       {result.note && <p className="text-xs text-muted-foreground">{result.note}</p>}
@@ -257,7 +299,7 @@ export function ReviewResults({ result, onInsert, onSelect }: { result: ReviewVi
         <div className="space-y-2">
           <h4 className="text-xs font-semibold text-muted-foreground">Issues ({result.issues.length})</h4>
           {result.issues.map((issue, i) => (
-            <IssueCard key={i} issue={issue} onInsert={onInsert} onSelect={onSelect} />
+            <IssueCard key={i} issue={issue} {...actions} />
           ))}
         </div>
       )}
@@ -273,7 +315,7 @@ export function ReviewResults({ result, onInsert, onSelect }: { result: ReviewVi
               explanation: deviation.rationale,
               replacement: deviation.suggestedText,
               sourceFilename: deviation.sourceFilename,
-            }} onInsert={onInsert} onSelect={onSelect}>
+            }} {...actions}>
               {deviation.savedClauseName && <p className="mt-1 text-xs text-muted-foreground">{deviation.savedClauseName}</p>}
               {deviation.savedPosition && <p className="whitespace-pre-wrap text-xs text-muted-foreground">{deviation.savedPosition}</p>}
             </IssueCard>
@@ -284,9 +326,10 @@ export function ReviewResults({ result, onInsert, onSelect }: { result: ReviewVi
   );
 }
 
-function IssueCard({ issue, onInsert, onSelect, children }: { issue: ReviewIssueView; children?: React.ReactNode } & DocumentActions) {
+function IssueCard({ issue, onInsert, onSelect, onComment, onApply, acting, children }: { issue: ReviewIssueView; children?: React.ReactNode } & DocumentActions) {
   const category = issue.category || "other";
   const suggestion = issue.replacement || issue.suggestion;
+  const comment = [issue.title, issue.description, issue.explanation, suggestion || issue.recommendation].filter(Boolean).join("\n\n");
   return (
     <div className="rounded-md border border-border p-2.5">
       <div className="mb-1 flex items-start gap-1.5">
@@ -312,6 +355,16 @@ function IssueCard({ issue, onInsert, onSelect, children }: { issue: ReviewIssue
               Show in document
             </button>
           )}
+          {onComment && comment && (
+            <button type="button" disabled={acting} onClick={() => onComment(issue.targetQuote!, comment)} className="rounded bg-accent/10 px-1.5 py-0.5 text-[10px] text-foreground hover:bg-accent/15 disabled:opacity-50">
+              Add comment
+            </button>
+          )}
+          {onApply && suggestion && (
+            <button type="button" disabled={acting} onClick={() => onApply(issue.targetQuote!, suggestion)} className="rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:text-foreground disabled:opacity-50">
+              Apply with Track Changes
+            </button>
+          )}
         </div>
       )}
       {issue.explanation && <p className="mt-1 text-xs text-muted-foreground">{issue.explanation}</p>}
@@ -329,7 +382,8 @@ function IssueCard({ issue, onInsert, onSelect, children }: { issue: ReviewIssue
           {onInsert && (
             <button
               onClick={() => onInsert(suggestion)}
-              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:text-foreground"
+              disabled={acting}
+              className="shrink-0 rounded bg-success/10 px-1.5 py-0.5 text-[10px] text-success hover:text-foreground disabled:opacity-50"
             >
               Insert
             </button>
