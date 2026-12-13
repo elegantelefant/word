@@ -2,7 +2,7 @@
 // ABOUTME: A fake Word host stands in for Office; selectText itself is the real code.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { insertText, selectText } from "@/lib/office";
+import { addReviewComment, applyReviewChange, insertText, selectText } from "@/lib/office";
 
 function fakeWord(matches: number) {
   const searched: string[] = [];
@@ -58,10 +58,10 @@ describe("selectText (#106)", () => {
     await expect(selectText("[2031] SGHC 999")).resolves.toBe(false);
   });
 
-  it("searches at most the first 255 characters", async () => {
+  it("refuses a partial long quote on hosts without WordApi 1.3", async () => {
     const word = fakeWord(1);
-    await selectText("x".repeat(300));
-    expect(word.searched[0]).toHaveLength(255);
+    await expect(selectText("x".repeat(300))).resolves.toBe(false);
+    expect(word.selected).toEqual([]);
   });
 });
 
@@ -99,9 +99,132 @@ describe("selectText search text (#106)", () => {
     expect(word.searched[0]).toBe("[2020] SGCA 1");
   });
 
-  it("never cuts a character in two when shortening", async () => {
+  it("does not select a truncated quote ending at a surrogate pair", async () => {
     const word = fakeWord(1);
     await selectText("a".repeat(254) + "\u{1F600}" + "b");
-    expect(word.searched[0]).toBe("a".repeat(254));
+    expect(word.selected).toEqual([]);
   });
+});
+
+// The range fake searches real offsets, so duplicate starts and mismatched interiors matter.
+function reviewHost(text: string, version = 1.4, mode = "readWrite") {
+  const select = vi.fn();
+  const insertComment = vi.fn();
+  const insert = vi.fn();
+  const modes: string[] = [];
+  let tracking = "TrackMineOnly";
+  const search = vi.fn((query: string, options: { matchCase: boolean }) => {
+    const literal = query.replace(/\^\^/g, "^");
+    const haystack = options.matchCase ? text : text.toLowerCase();
+    const needle = options.matchCase ? literal : literal.toLowerCase();
+    const items = [];
+    for (let offset = haystack.indexOf(needle); offset >= 0; offset = haystack.indexOf(needle, offset + 1)) {
+      items.push(range(offset, offset + literal.length));
+    }
+    return { items, load: vi.fn() };
+  });
+  function range(start: number, end: number): object {
+    return {
+      start, end, text: text.slice(start, end), load: vi.fn(),
+      expandTo: (other: { start: number; end: number }) => range(Math.min(start, other.start), Math.max(end, other.end)),
+      select: () => select(text.slice(start, end)),
+      insertComment: (comment: string) => insertComment(text.slice(start, end), comment),
+      insertText: (replacement: string, location: string) => insert(text.slice(start, end), replacement, location, tracking),
+    };
+  }
+  const document = {
+    body: { search }, load: vi.fn(),
+    get changeTrackingMode() { return tracking; },
+    set changeTrackingMode(value: string) { modes.push(value); tracking = value; },
+  };
+  const sync = vi.fn(async () => {});
+  const isSetSupported = vi.fn((set: string, required: string) => set === "WordApi" && Number(required) <= version);
+  vi.stubGlobal("Office", { context: { requirements: { isSetSupported }, document: { mode } }, DocumentMode: { ReadOnly: "readOnly" } });
+  vi.stubGlobal("Word", {
+    run: async (fn: (ctx: unknown) => Promise<unknown>) => fn({ document, sync }),
+    InsertLocation: { replace: "Replace" }, ChangeTrackingMode: { trackAll: "TrackAll" },
+  });
+  return { select, insertComment, insert, document, modes, sync, search, isSetSupported };
+}
+
+describe("Review document actions (#166)", () => {
+  const quote = "Shared start " + "a".repeat(660) + " ending 😀 ^p";
+
+  it("anchors the full long quote past a duplicate prefix and verifies its interior", async () => {
+    const host = reviewHost(quote.replace("ending", "wrong ending") + " separator " + quote);
+    await expect(selectText(quote)).resolves.toBe(true);
+    expect(host.select).toHaveBeenCalledExactlyOnceWith(quote);
+    expect(host.isSetSupported).toHaveBeenCalledWith("WordApi", "1.3");
+    expect(host.search.mock.calls.every(([query]) => query.length <= 255)).toBe(true);
+  });
+
+  it("does not select a long quote when only its endpoints match", async () => {
+    const host = reviewHost(quote.slice(0, 330) + "changed interior" + quote.slice(346));
+    await expect(selectText(quote)).resolves.toBe(false);
+    expect(host.select).not.toHaveBeenCalled();
+  });
+
+  it("retries full long quote matching without case sensitivity", async () => {
+    const host = reviewHost(quote.toUpperCase());
+    await expect(selectText(quote)).resolves.toBe(true);
+    expect(host.select).toHaveBeenCalledWith(quote.toUpperCase());
+  });
+
+  it("adds a native comment to the full quote only on WordApi 1.4", async () => {
+    const host = reviewHost(quote);
+    await expect(addReviewComment(quote, "Clarify liability")).resolves.toBe("added");
+    expect(host.insertComment).toHaveBeenCalledExactlyOnceWith(quote, "Clarify liability");
+    expect(host.isSetSupported).toHaveBeenCalledWith("WordApi", "1.4");
+  });
+
+  it.each([[1.3, "readWrite"], [1.4, "readOnly"]])("falls back to selecting for comments on %s / %s", async (version, mode) => {
+    const host = reviewHost("Original quote", version, mode);
+    await expect(addReviewComment("Original quote", "Clarify liability")).resolves.toBe("selected");
+    expect(host.select).toHaveBeenCalledWith("Original quote");
+    expect(host.insertComment).not.toHaveBeenCalled();
+  });
+
+  it.each([[1.3, "readWrite"], [1.4, "readOnly"]])("refuses tracked apply on %s / %s", async (version, mode) => {
+    const host = reviewHost("Original quote", version, mode);
+    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Tracked changes require an editable document with WordApi 1.4.");
+    expect(host.insert).not.toHaveBeenCalled();
+    expect(host.modes).toEqual([]);
+  });
+
+  it("applies to the anchored quote with tracking and restores the prior mode", async () => {
+    const host = reviewHost(quote);
+    await expect(applyReviewChange(quote, "Replacement")).resolves.toBe(true);
+    expect(host.insert).toHaveBeenCalledExactlyOnceWith(quote, "Replacement", "Replace", "TrackAll");
+    expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
+    expect(host.document.changeTrackingMode).toBe("TrackMineOnly");
+  });
+
+  it.each(["enable", "replace"])("restores tracking after a failed %s sync", async (stage) => {
+    const host = reviewHost("Original quote");
+    host.sync.mockImplementation(async () => { if (host.modes.length === 1 && (stage === "enable" || host.insert.mock.calls.length)) throw new Error("Apply failed"); });
+    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Apply failed");
+    expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
+    expect(host.sync.mock.calls.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("does not mutate when the quoted text is missing", async () => {
+    const host = reviewHost("Unrelated text");
+    await expect(applyReviewChange("Missing quote", "Replacement")).resolves.toBe(false);
+    await expect(addReviewComment("Missing quote", "Comment")).resolves.toBe("not-found");
+    expect(host.insert).not.toHaveBeenCalled();
+    expect(host.insertComment).not.toHaveBeenCalled();
+    expect(host.modes).toEqual([]);
+  });
+});
+
+it("keeps escaped carets and surrogate pairs intact at long quote endpoints", async () => {
+  const quote = "a".repeat(250) + "^😀^p" + "b".repeat(300) + "^😀";
+  const host = reviewHost(quote);
+  await expect(selectText(quote)).resolves.toBe(true);
+  expect(host.select).toHaveBeenCalledWith(quote);
+  expect(host.search.mock.calls.some(([query]) => query.includes("^^😀"))).toBe(true);
+  for (const [query] of host.search.mock.calls) {
+    expect(query.length).toBeLessThanOrEqual(255);
+    expect(query).not.toMatch(/[\uD800-\uDBFF]$|^[\uDC00-\uDFFF]/);
+  }
 });

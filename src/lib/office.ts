@@ -1,6 +1,8 @@
 // ABOUTME: Office.js Word API helpers for reading/writing document content.
 // ABOUTME: Wraps Word.run() calls into simple async functions.
 
+import { findQuote } from "./quote-anchor";
+
 export async function getSelectedText(): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
@@ -41,39 +43,58 @@ export function isOfficeReady(): boolean {
   return typeof Office !== "undefined" && typeof Word !== "undefined";
 }
 
-// Word's search takes a short string (255 characters is our reading of Word's limit, unverified);
-// a longer citation is matched on its opening characters.
-const SEARCH_TEXT_LIMIT = 255;
-
-/** The citation as Word can search it: one space between words, caret codes escaped, cut on whole characters. */
-function searchableText(text: string): string {
-  const collapsed = text.replace(/\s+/g, " ").trim(); // \s also matches no-break spaces
-  let cut = "";
-  for (const char of collapsed) {
-    const piece = char === "^" ? "^^" : char;
-    if (cut.length + piece.length > SEARCH_TEXT_LIMIT) break;
-    cut += piece;
-  }
-  return cut.trimEnd();
-}
-
-/** Selects the first place `text` appears in the document; false when it does not appear. */
+/** Selects the first complete quote in the document, retrying without case sensitivity. */
 export async function selectText(text: string): Promise<boolean> {
-  const query = searchableText(text);
-  if (!query) return false;
+  if (!text.trim()) return false;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
-    let matches = ctx.document.body.search(query, { matchCase: true });
-    matches.load("items");
-    await ctx.sync();
-    if (matches.items.length === 0) {
-      matches = ctx.document.body.search(query, { matchCase: false });
-      matches.load("items");
-      await ctx.sync();
-    }
-    if (matches.items.length === 0) return false;
-    matches.items[0].select();
+    const range = await findQuote(ctx, text);
+    if (!range) return false;
+    range.select();
     await ctx.sync();
     return true;
+  });
+}
+
+function canAnnotate(): boolean {
+  return typeof Office !== "undefined" &&
+    !!Office.context?.requirements?.isSetSupported("WordApi", "1.4") &&
+    Office.context?.document?.mode !== Office.DocumentMode?.ReadOnly;
+}
+
+/** Older and read-only hosts can still show the finding's quote without writing to Word. */
+export async function addReviewComment(quote: string, comment: string): Promise<"added" | "selected" | "not-found"> {
+  if (!canAnnotate()) return await selectText(quote) ? "selected" : "not-found";
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (Word as any).run(async (ctx: any) => {
+    const range = await findQuote(ctx, quote);
+    if (!range) return "not-found";
+    range.insertComment(comment);
+    await ctx.sync();
+    return "added";
+  });
+}
+
+/** Replaces the finding's quote, preserving the user's tracking mode even if the edit fails. */
+export async function applyReviewChange(quote: string, replacement: string): Promise<boolean> {
+  if (!canAnnotate()) throw new Error("Tracked changes require an editable document with WordApi 1.4.");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  return (Word as any).run(async (ctx: any) => {
+    const range = await findQuote(ctx, quote);
+    if (!range) return false;
+    ctx.document.load("changeTrackingMode");
+    await ctx.sync();
+    const priorMode = ctx.document.changeTrackingMode;
+    try {
+      ctx.document.changeTrackingMode = Word.ChangeTrackingMode.trackAll;
+      // Commit tracking separately so it is enabled before queuing the replacement.
+      await ctx.sync();
+      range.insertText(replacement, Word.InsertLocation.replace);
+      await ctx.sync();
+      return true;
+    } finally {
+      ctx.document.changeTrackingMode = priorMode;
+      await ctx.sync();
+    }
   });
 }

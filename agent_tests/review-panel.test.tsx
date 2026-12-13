@@ -22,6 +22,8 @@ vi.mock("@/lib/office", () => ({
   getDocumentBody: vi.fn(),
   insertText: vi.fn(),
   selectText: vi.fn(),
+  addReviewComment: vi.fn(),
+  applyReviewChange: vi.fn(),
 }));
 
 vi.mock("@/lib/history", () => ({
@@ -180,7 +182,7 @@ describe("ReviewPanel — free-tier review", () => {
     expect(screen.getByText("missing")).toBeInTheDocument();
 
     // Check location and suggestion
-    expect(screen.getByText(/"Section 3.1"/)).toBeInTheDocument();
+    expect(screen.getByText("Section 3.1")).toBeInTheDocument();
     expect(screen.getByText("Add 30-day notice period")).toBeInTheDocument();
     expect(screen.getByText("Insert")).toBeInTheDocument();
 
@@ -307,6 +309,8 @@ describe("ReviewPanel — paid-tier review", () => {
     expect(screen.getByText("Notice period")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Insert" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Show in document" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Add comment" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Apply with Track Changes" })).not.toBeInTheDocument();
   });
 
   it.each([false, new Error("Word selection failed")])("reports a quote that cannot be selected (%s)", async (outcome) => {
@@ -404,5 +408,82 @@ describe("ReviewPanel — issue cards", () => {
     });
 
     expect(screen.getByText("other")).toBeInTheDocument();
+  });
+});
+
+describe("ReviewPanel — native review actions (#166)", () => {
+  async function findings(paid = true) {
+    const office = await import("@/lib/office");
+    vi.mocked(office.isOfficeReady).mockReturnValue(true);
+    vi.mocked(office.getSelectedText).mockResolvedValue("The Supplier has unlimited liability.");
+    const api = await import("@/api/review");
+    if (paid) vi.mocked(api.reviewPaid).mockResolvedValue({ summary: "Review complete", issues: [
+      { description: "Cap liability", targetQuote: "unlimited liability", replacement: "limited liability" },
+    ], clauseDeviations: [{ clauseName: "Liability", documentLanguage: "unlimited liability", rationale: "Cap exposure", suggestedText: "limited liability" }] });
+    else vi.mocked(api.reviewFree).mockResolvedValue({ summary: "Review complete", issues: [
+      { message: "Cap liability", kind: "risk", location: "unlimited liability", suggestion: "limited liability" },
+    ] });
+    renderPanel({}, paid ? { tier: "paid", token: "token" } : {});
+    fireEvent.click(screen.getByText("Review Document"));
+    await screen.findByText("Review complete");
+    return office;
+  }
+
+  it.each([true, false])("wires comments, selection and tracked replacements for paid=%s", async (paid) => {
+    const office = await findings(paid);
+    vi.mocked(office.selectText).mockResolvedValue(true);
+    vi.mocked(office.addReviewComment).mockResolvedValue("added");
+    vi.mocked(office.applyReviewChange).mockResolvedValue(true);
+    fireEvent.click(screen.getAllByRole("button", { name: "Show in document" })[0]!);
+    await waitFor(() => expect(office.selectText).toHaveBeenCalledWith("unlimited liability"));
+    fireEvent.click(screen.getAllByRole("button", { name: "Add comment" })[0]!);
+    await waitFor(() => expect(office.addReviewComment).toHaveBeenCalledWith("unlimited liability", "Cap liability\n\nlimited liability"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Comment added.");
+    fireEvent.click(screen.getAllByRole("button", { name: "Apply with Track Changes" })[0]!);
+    await waitFor(() => expect(office.applyReviewChange).toHaveBeenCalledWith("unlimited liability", "limited liability"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Change applied with Track Changes.");
+    if (paid) {
+      fireEvent.click(screen.getAllByRole("button", { name: "Add comment" })[1]!);
+      await waitFor(() => expect(office.addReviewComment).toHaveBeenCalledWith("unlimited liability", "Liability\n\nCap exposure\n\nlimited liability"));
+    }
+  });
+
+  it("disables finding writes while an action is pending and clears busy state afterward", async () => {
+    const office = await findings();
+    let finish!: (value: "added") => void;
+    vi.mocked(office.addReviewComment).mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    fireEvent.click(screen.getAllByRole("button", { name: "Add comment" })[0]!);
+    expect(screen.getAllByRole("button", { name: "Add comment" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Apply with Track Changes" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getAllByRole("button", { name: "Insert" }).every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    expect(screen.getByRole("button", { name: "Review Document" })).toBeDisabled();
+    finish("added");
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Add comment" })[0]).toBeEnabled());
+  });
+
+  it("explains the comment selection fallback", async () => {
+    const office = await findings();
+    vi.mocked(office.addReviewComment).mockResolvedValue("selected");
+    fireEvent.click(screen.getAllByRole("button", { name: "Add comment" })[0]!);
+    expect(await screen.findByRole("status")).toHaveTextContent("Comments are unavailable in this document. The quoted text is selected; use the finding above.");
+  });
+
+  it.each(["comment", "apply"])("reports missing anchors and host failures for %s", async (action) => {
+    const office = await findings();
+    const helper = action === "comment" ? office.addReviewComment : office.applyReviewChange;
+    if (action === "comment") vi.mocked(office.addReviewComment).mockResolvedValue("not-found");
+    else vi.mocked(office.applyReviewChange).mockResolvedValue(false);
+    const button = screen.getAllByRole("button", { name: action === "comment" ? "Add comment" : "Apply with Track Changes" })[0]!;
+    fireEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This text could not be found in the document.");
+    vi.mocked(helper).mockRejectedValue(new Error("Document action failed"));
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent("Document action failed"));
+  });
+
+  it("omits quote actions when the finding has no quote or the view has no document callbacks", () => {
+    render(<ReviewResults result={{ summary: "Review", issues: [{ description: "Missing clause", suggestion: "Add a clause" }] }} onInsert={vi.fn()} onSelect={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "Add comment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply with Track Changes" })).toBeNull();
   });
 });
