@@ -34,8 +34,11 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText("Something went wrong")).toBeInTheDocument();
+    expect(screen.getByText("This panel needs another try")).toBeInTheDocument();
     expect(screen.getByText("Kaboom!")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveClass("overflow-y-auto");
+    expect(screen.getByRole("alert")).not.toHaveClass("justify-center");
+    expect(screen.getByText("Kaboom!")).toHaveClass("break-words");
     expect(screen.getByText("Try again")).toBeInTheDocument();
 
     spy.mockRestore();
@@ -51,7 +54,7 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText("Something went wrong")).toBeInTheDocument();
+    expect(screen.getByText("This panel needs another try")).toBeInTheDocument();
 
     // Fix the crash condition, then click retry
     shouldCrash = false;

@@ -695,3 +695,29 @@ describe("ClausesPanel — draft in place", () => {
     expect(insertText).not.toHaveBeenCalled();
   });
 });
+
+it("clears search and suggestions and names their database and selection scope", async () => {
+  vi.mocked(isOfficeReady).mockReturnValue(true);
+  vi.mocked(getSelectedText).mockResolvedValue("selected words");
+  const clauses = [{ id: "c1", name: "Library clause", content: "Library text" }];
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(JSON.stringify({ databases: [{ id: "db1", name: "Standard" }] })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ clauses })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ suggestions: [] })))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ clauses })));
+  renderWithAuth({ tier: "paid", token: "tok-123" });
+  await screen.findByText("Library clause");
+  expect(screen.getByText("Clauses in Standard.")).toBeInTheDocument();
+  expect(screen.getByText("Suggestions use only selected text, not the whole document.")).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText("Search clauses"), { target: { value: "absent" } });
+  expect(screen.queryByText("Library clause")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
+  expect(screen.getByLabelText("Search clauses")).toHaveValue("");
+  expect(screen.getByText("Library clause")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Suggest from selection" }));
+  await screen.findByText("Suggestions from your selection in Standard.");
+  fireEvent.click(screen.getByRole("button", { name: "Clear suggestions" }));
+  await screen.findByText("Library clause");
+  expect(screen.getByText("Clauses in Standard.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Clear suggestions" })).toBeNull();
+});

@@ -1,6 +1,7 @@
 // ABOUTME: Draft one clause (Word) or one email reply (Outlook): insert it at the cursor, or show it to copy where there is no document (Teams).
 // ABOUTME: The caller supplies the drafter: Elefant's API when signed in, the user's own Gemini key otherwise.
 
+import type { GoogleSendScope } from "@/components/GoogleNotice";
 import { BreathMark } from "@/components/BreathMark";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useHost } from "@/store/host";
@@ -25,7 +26,7 @@ interface DraftClauseProps {
   draft: (prompt: string, context: string) => Promise<string>;
   kind?: keyof typeof WORDING;
   // Optional acknowledgement before any destination notice or send; false cancels quietly.
-  beforeSend?: () => Promise<boolean>;
+  beforeSend?: (context: GoogleSendScope) => Promise<boolean>;
   // Where the drafter sends the text, for the send notice.
   sendsTo: Destination;
   // Why drafting cannot run yet (for example, no Gemini key); disables the button.
@@ -70,14 +71,20 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
     setNotice(null);
     setDrafted(null);
     try {
-      if (beforeSend && !await beforeSend()) return;
+      const selected = copy ? "" : await host.selection();
+      if (!active.current) return;
+      if (beforeSend && !await beforeSend({
+        task: wording.action,
+        scope: copy || !selected.trim()
+          ? "Your description only; no document text."
+          : `Your description and the selected text from this ${host.noun}.`,
+      })) return;
+      if (!active.current) return;
       if (copy) {
         await announce(sendsTo);
         setDrafted(await draft(description, ""));
         return;
       }
-      const selected = await host.selection();
-      if (!active.current) return;
       await announce(sendsTo);
       if (!active.current) return;
       const text = await draft(description, selected.trim() ? selected : "");
@@ -103,6 +110,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
       }
       setNotice(insertedNotice);
     } catch (err) {
+      if ((err instanceof Error || err instanceof DOMException) && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : `Failed to draft ${kind === "reply" ? "reply" : "clause"}`);
       // Out of allowance or credits, or not in the plan: the one place a plans link is useful (#98).
       setPlanLimit(err instanceof ApiError && isPlanLimit(err.reason));

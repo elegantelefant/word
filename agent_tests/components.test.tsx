@@ -173,7 +173,7 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
 
-    expect(screen.getByText("Something went wrong")).toBeInTheDocument();
+    expect(screen.getByText("This panel needs another try")).toBeInTheDocument();
     expect(screen.getByText("Test error")).toBeInTheDocument();
     expect(screen.getByText("Try again")).toBeInTheDocument();
 

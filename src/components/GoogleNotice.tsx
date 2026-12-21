@@ -7,7 +7,12 @@ import { acknowledgeGoogleKey, googleKeyHash, hasGoogleAcknowledgement } from "@
 import { useHost } from "@/store/host";
 import { signInNeedsClick } from "@/api/auth";
 
-export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onCancel: () => void }) {
+export interface GoogleSendScope {
+  task: string;
+  scope: string;
+}
+
+export function GoogleNotice({ onAccept, onCancel, context }: { onAccept: () => void; onCancel: () => void; context?: GoogleSendScope }) {
   const host = useHost();
   const hostName = signInNeedsClick() ? "Teams" : host.noun === "message" ? "Outlook" : "Word";
   const title = useId();
@@ -41,6 +46,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
       <div className="max-w-xs space-y-3">
         <h2 id={title} className="text-sm font-semibold text-foreground">Before you send this to Google</h2>
         <div id={body} className="space-y-3 text-xs leading-relaxed text-muted-foreground">
+          {context && <p>{context.task}: {context.scope}</p>}
           <p>This free review or draft runs on your own Google Gemini key. Your key and the text you provide go straight from {hostName} to Google, not to Elefant.</p>
           <p>
             If your key is unpaid, Google may use what you send to improve its products, and its reviewers may read it. For client work, use a{" "}
@@ -59,6 +65,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
 
 export function useGoogleNotice() {
   const [asking, setAsking] = useState(false);
+  const [context, setContext] = useState<GoogleSendScope>();
   const pending = useRef<{ hash: string; resolve: (accepted: boolean) => void } | null>(null);
   const mounted = useRef(false);
 
@@ -71,7 +78,7 @@ export function useGoogleNotice() {
     };
   }, []);
 
-  async function confirmGoogleSend(apiKey: string): Promise<boolean> {
+  async function confirmGoogleSend(apiKey: string, scope?: GoogleSendScope): Promise<boolean> {
     if (!apiKey) return false;
     const hash = await googleKeyHash(apiKey);
     if (!mounted.current) return false;
@@ -80,6 +87,7 @@ export function useGoogleNotice() {
     pending.current?.resolve(false);
     return new Promise<boolean>((resolve) => {
       pending.current = { hash, resolve };
+      setContext(scope);
       setAsking(true);
     });
   }
@@ -102,6 +110,6 @@ export function useGoogleNotice() {
 
   return {
     confirmGoogleSend,
-    googleNotice: asking ? <GoogleNotice onAccept={() => finish(true)} onCancel={() => finish(false)} /> : null,
+    googleNotice: asking ? <GoogleNotice context={context} onAccept={() => finish(true)} onCancel={() => finish(false)} /> : null,
   };
 }

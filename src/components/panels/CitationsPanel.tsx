@@ -54,6 +54,7 @@ function CitationsContent({ token }: { token: string }) {
   const { select } = host;
   const announce = useSendNotice();
   const upsell = useUpsell();
+  const [checkedScope, setCheckedScope] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const [findings, setFindings] = useState<CitationFinding[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +78,7 @@ function CitationsContent({ token }: { token: string }) {
     setError(null);
     setPlanLimit(false);
     setFindings(null);
+    setCheckedScope(null);
     setMissing(null);
     try {
       const selected = (await host.selection()).trim();
@@ -89,9 +91,12 @@ function CitationsContent({ token }: { token: string }) {
       await announce("elefant");
       if (controller.signal.aborted) return;
       const found = await checkCitations(text, token, controller.signal);
-      if (!controller.signal.aborted) setFindings(found);
+      if (!controller.signal.aborted) {
+        setFindings(found);
+        setCheckedScope(selected ? "Selected text" : `Whole ${host.noun}`);
+      }
     } catch (err) {
-      if (err instanceof DOMException && err.name === "AbortError") return;
+      if ((err instanceof Error || err instanceof DOMException) && err.name === "AbortError") return;
       setError(err instanceof Error ? err.message : "Citation check failed");
       setPlanLimit(err instanceof ApiError && isPlanLimit(err.reason));
     } finally {
@@ -135,6 +140,7 @@ function CitationsContent({ token }: { token: string }) {
 
       {findings && (
         <div className="space-y-2">
+          <p className="text-xs text-muted-foreground">Scope checked: {checkedScope}.</p>
           <p role="status" className="text-xs text-muted-foreground">{summarise(findings)}</p>
           <ul className="space-y-1.5">
             {findings.map((finding, i) => (

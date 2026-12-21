@@ -369,3 +369,39 @@ describe("MammothPanel — token change", () => {
     });
   });
 });
+
+it("distinguishes a submitted request from a failed refresh without resubmitting", async () => {
+  const created = { id: "r1", requestType: "review", status: "pending", priority: "normal", title: "Review NDA" };
+  const fetchSpy = vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(JSON.stringify({ requests: [] })))
+    .mockResolvedValueOnce(new Response(JSON.stringify(created)))
+    .mockRejectedValueOnce(new Error("Offline"))
+    .mockResolvedValueOnce(new Response(JSON.stringify({ requests: [created] })));
+  renderWithAuth({ tier: "paid", token: "tok" });
+  await screen.findByText("No legal requests yet.");
+  fireEvent.click(screen.getByRole("button", { name: "+ New" }));
+  fireEvent.change(screen.getByLabelText("Request title"), { target: { value: "Review NDA" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Request" }));
+  expect(await screen.findByText("Couldn’t refresh requests. Use Refresh to try again.")).toBeInTheDocument();
+  expect(screen.getByRole("status")).toHaveTextContent("Request submitted.");
+  expect(screen.queryByRole("button", { name: "Create Request" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Refresh requests" }));
+  await screen.findByText("Review NDA");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(fetchSpy.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1);
+});
+
+it("keeps the form and distinguishes a submission failure", async () => {
+  vi.spyOn(globalThis, "fetch")
+    .mockResolvedValueOnce(new Response(JSON.stringify({ requests: [] })))
+    .mockRejectedValueOnce(new Error("Offline"));
+  renderWithAuth({ tier: "paid", token: "tok" });
+  await screen.findByText("No legal requests yet.");
+  fireEvent.click(screen.getByRole("button", { name: "+ New" }));
+  fireEvent.change(screen.getByLabelText("Request title"), { target: { value: "Review NDA" } });
+  fireEvent.click(screen.getByRole("button", { name: "Create Request" }));
+  expect(await screen.findByText(/^Couldn’t submit the request\. Your form is still here\./)).toBeInTheDocument();
+  expect(screen.getByLabelText("Request title")).toHaveValue("Review NDA");
+  expect(screen.getByRole("button", { name: "Create Request" })).toBeEnabled();
+  expect(screen.queryByText("Request submitted.")).toBeNull();
+});

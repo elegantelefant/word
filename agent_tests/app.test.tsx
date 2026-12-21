@@ -5,6 +5,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
 import { App } from "@/App";
 import { useAuthProvider } from "@/hooks/useAuth";
+import type { MeResponse } from "@/types/api";
 
 vi.mock("@/api/account", () => ({
   getMe: vi.fn(),
@@ -220,4 +221,152 @@ describe("App with upsell off (#97, Teams on mobile)", () => {
     expect(container.querySelector('a[href="https://elefant.legal/pricing"]')).toBeNull();
     expect(container.textContent).not.toMatch(/paid plans/i);
   });
+});
+
+it("preserves panel inputs and focus while Settings hides the mounted pane", () => {
+  render(<App />);
+  fireEvent.change(screen.getByLabelText("Review instructions (optional)"), { target: { value: "Keep this review instruction" } });
+  fireEvent.click(screen.getByRole("tab", { name: "Clauses" }));
+  const prompt = screen.getByLabelText("Draft a clause");
+  fireEvent.change(prompt, { target: { value: "Keep this clause draft" } });
+  const settings = screen.getByRole("button", { name: "Settings" });
+  settings.focus();
+  fireEvent.click(settings);
+  expect(prompt).toBeInTheDocument();
+  expect(prompt).not.toBeVisible();
+  expect(prompt.closest("[inert]")).toHaveAttribute("hidden");
+  expect(screen.queryByRole("tablist")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.getByLabelText("Draft a clause")).toBe(prompt);
+  expect(prompt).toHaveValue("Keep this clause draft");
+  expect(settings).toHaveFocus();
+  fireEvent.click(screen.getByRole("tab", { name: "Review" }));
+  expect(screen.getByLabelText("Review instructions (optional)")).toHaveValue("Keep this review instruction");
+});
+
+it("navigates tabs with arrows and Home and End using one tab stop", () => {
+  render(<App />);
+  const review = screen.getByRole("tab", { name: "Review" });
+  review.focus();
+  expect(review).toHaveAttribute("tabindex", "0");
+  fireEvent.keyDown(review, { key: "ArrowLeft" });
+  const history = screen.getByRole("tab", { name: "History" });
+  expect(history).toHaveFocus();
+  expect(history).toHaveAttribute("aria-selected", "true");
+  expect(review).toHaveAttribute("tabindex", "-1");
+  fireEvent.keyDown(history, { key: "ArrowRight" });
+  expect(review).toHaveFocus();
+  fireEvent.keyDown(review, { key: "ArrowRight" });
+  expect(screen.getByRole("tab", { name: "Clauses" })).toHaveFocus();
+  fireEvent.keyDown(document.activeElement!, { key: "End" });
+  expect(history).toHaveFocus();
+  fireEvent.keyDown(history, { key: "Home" });
+  expect(review).toHaveFocus();
+  expect(screen.getAllByRole("tab").filter((tab) => tab.tabIndex === 0)).toEqual([review]);
+});
+
+it("describes Citations as included with Lite rather than requiring a paid plan", () => {
+  render(<App />);
+  const tab = screen.getByRole("tab", { name: "Citations" });
+  expect(tab).toHaveAttribute("title", "Citation checking is included with Lite. Sign in from Settings.");
+  expect(tab.querySelector("svg")).toBeNull();
+  fireEvent.click(tab);
+  expect(screen.getByText("Citation checking needs an Elefant account. Sign in from Settings.")).toBeVisible();
+});
+
+it.each([
+  ["lite", 60],
+  ["pro", 60],
+  ["pro", 0],
+] as const)("describes Citations for a signed-in %s account with limit %s", (plan, limit) => {
+  vi.mocked(useAuthProvider).mockReturnValue({
+    token: "signed-in-token",
+    user: { entitlements: { plan, citationChecksMonthly: limit, citationChecksDaily: limit } } as MeResponse,
+    tier: "paid", loading: false, login: vi.fn(), logout: vi.fn(),
+  });
+  render(<App />);
+  const tab = screen.getByRole("tab", { name: /Citations/ });
+  if (limit) {
+    expect(tab).toHaveAttribute("title", "Citation checking is included with Lite.");
+    expect(tab).toHaveAccessibleName("Citations");
+    fireEvent.click(tab);
+    expect(screen.getByRole("button", { name: "Check citations" })).toBeVisible();
+  } else {
+    expect(tab).not.toHaveAttribute("title");
+    expect(tab).toHaveAccessibleName("Citations, not in your plan");
+  }
+});
+
+it.each([
+  [false, "Word", "App"],
+  [false, "Outlook", "OutlookApp"],
+  [false, null, "LandingPage"],
+  [true, "Word", "App"],
+  [true, "Outlook", "OutlookApp"],
+  [true, null, "App"],
+] as const)("bounds Office readiness then handles a late host with DEV=%s host=%s", async (dev, host, expected) => {
+  vi.useFakeTimers();
+  vi.resetModules();
+  vi.stubEnv("DEV", dev);
+  const mount = vi.fn();
+  const createRoot = vi.fn(() => ({ render: mount }));
+  vi.doMock("react-dom/client", () => ({ createRoot }));
+  const followOfficeTheme = vi.fn();
+  vi.doMock("@/lib/theme", () => ({ followOfficeTheme }));
+  let ready!: (info: { host: string | null; platform: string }) => void;
+  vi.stubGlobal("Office", { onReady: (callback: typeof ready) => { ready = callback; } });
+  const root = document.createElement("div");
+  root.id = "root";
+  document.body.append(root);
+  try {
+    await import("../src/main");
+    expect(createRoot).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(4999);
+    expect(createRoot).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(createRoot).toHaveBeenCalledOnce();
+    expect(mount).toHaveBeenCalledOnce();
+    const fallback = dev ? "App" : "LandingPage";
+    expect(mount.mock.calls[0][0].props.children.props.children.type.name).toBe(fallback);
+    vi.advanceTimersByTime(1000);
+    ready({ host, platform: "PC" });
+    expect(mount.mock.lastCall![0].props.children.props.children.type.name).toBe(expected);
+    expect(mount).toHaveBeenCalledTimes(2);
+    expect(createRoot).toHaveBeenCalledOnce();
+    expect(followOfficeTheme).toHaveBeenCalledExactlyOnceWith(Office);
+    ready({ host, platform: "PC" });
+    vi.advanceTimersByTime(5000);
+    expect(mount).toHaveBeenCalledTimes(2);
+    expect(followOfficeTheme).toHaveBeenCalledOnce();
+  } finally {
+    root.remove();
+    vi.doUnmock("react-dom/client");
+    vi.doUnmock("@/lib/theme");
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+    vi.resetModules();
+  }
+});
+
+it("keeps a running review and its result while Settings is open", async () => {
+  vi.mocked(useAuthProvider).mockReturnValue({
+    token: "token", user: null, tier: "paid", loading: false, login: vi.fn(), logout: vi.fn(),
+  });
+  const { isOfficeReady, getSelectedText } = await import("@/lib/office");
+  vi.mocked(isOfficeReady).mockReturnValue(true);
+  vi.mocked(getSelectedText).mockResolvedValue("Text to review while settings is open.");
+  vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "review-job", status: "queued" })));
+  const { pollForResult } = await import("@/lib/polling");
+  let finish!: (value: unknown) => void;
+  vi.mocked(pollForResult).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+  localStorage.setItem("elefant_send_ack_elefant", "1");
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+  await waitFor(() => expect(finish).toBeDefined());
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  finish({ id: "review-job", status: "completed", result: { summary: "Review finished while hidden.", issues: [] } });
+  expect(await screen.findByText("Review finished while hidden.")).not.toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  expect(screen.getByText("Review finished while hidden.")).toBeVisible();
 });

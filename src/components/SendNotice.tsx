@@ -38,23 +38,36 @@ function storedAcceptance(to: Destination): boolean {
 export function SendNoticeProvider({ children }: { children: ReactNode }) {
   // The destination on screen, and every send waiting on its Continue.
   const [asking, setAsking] = useState<Destination | null>(null);
-  const waiting = useRef<Partial<Record<Destination, { promise: Promise<void>; resolve: () => void }>>>({});
+  const waiting = useRef<Partial<Record<Destination, { promise: Promise<boolean>; resolve: (accepted: boolean) => void }>>>({});
   // Acceptance this session, so blocked storage still asks only once.
   const acceptedNow = useRef(new Set<Destination>());
   const [toast, setToast] = useState<Destination | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => () => {
+    clearTimeout(timer.current);
+    for (const request of Object.values(waiting.current)) request?.resolve(false);
+    waiting.current = {};
+  }, []);
+
+  const previousFocus = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!asking) previousFocus.current?.focus();
+  }, [asking]);
 
   const announce = useCallback<Announce>(async (to) => {
     if (SCREEN[to] && !acceptedNow.current.has(to) && !storedAcceptance(to)) {
       if (!waiting.current[to]) {
-        let resolve = () => {};
-        const promise = new Promise<void>((done) => { resolve = done; });
+        if (document.activeElement instanceof HTMLElement) previousFocus.current = document.activeElement;
+        let resolve: (accepted: boolean) => void = () => {};
+        const promise = new Promise<boolean>((done) => { resolve = done; });
         waiting.current[to] = { promise, resolve };
       }
+      setToast(null);
       setAsking(to);
-      await waiting.current[to]!.promise;
+      // Existing callers catch errors and show their message. An empty AbortError
+      // cancels quietly there too, while preventing their awaited send from running.
+      if (!await waiting.current[to]!.promise) throw Object.assign(new Error(""), { name: "AbortError" });
     }
     setToast(to);
     clearTimeout(timer.current);
@@ -69,20 +82,39 @@ export function SendNoticeProvider({ children }: { children: ReactNode }) {
     } catch {
       // Storage blocked: this session remembers instead.
     }
-    waiting.current[asking]?.resolve();
+    waiting.current[asking]?.resolve(true);
     delete waiting.current[asking];
     const other = (Object.keys(waiting.current) as Destination[])[0];
     setAsking(other ?? null);
+  }
+
+  function handleCancel() {
+    if (!asking) return;
+    waiting.current[asking]?.resolve(false);
+    delete waiting.current[asking];
+    setAsking(null);
+    setToast(null);
   }
 
   return (
     <SendNoticeContext value={announce}>
       <div inert={!!asking} className="contents">{children}</div>
       {asking && (
-        <div role="dialog" aria-modal="true" aria-labelledby="send-notice-title" className="fixed inset-0 z-20 flex items-center justify-center bg-background/95 p-4">
+        <div role="dialog" aria-modal="true" aria-labelledby="send-notice-title" aria-describedby="send-notice-body" className="fixed inset-0 z-20 flex items-center justify-center overflow-y-auto bg-background/95 p-4"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); handleCancel(); }
+            if (event.key === "Tab") {
+              const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>("button");
+              const first = buttons[0];
+              const last = buttons[buttons.length - 1];
+              if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+              else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+            }
+          }}
+        >
           <div className="max-w-xs space-y-3 text-center">
             <h2 id="send-notice-title" className="text-sm font-semibold text-foreground">Where your text goes</h2>
-            <p className="text-xs leading-relaxed text-muted-foreground">{SCREEN[asking]}</p>
+            <p id="send-notice-body" className="text-xs leading-relaxed text-muted-foreground">{SCREEN[asking]}</p>
             <button
               type="button"
               autoFocus
@@ -91,6 +123,7 @@ export function SendNoticeProvider({ children }: { children: ReactNode }) {
             >
               Continue
             </button>
+            <button type="button" onClick={handleCancel} className="ml-2 rounded-md border border-input px-4 py-2 text-xs text-foreground hover:bg-muted">Cancel</button>
           </div>
         </div>
       )}

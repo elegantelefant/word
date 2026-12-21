@@ -77,7 +77,7 @@ describe("first send on this device", () => {
   it("does not ask again once accepted", async () => {
     function Sender() {
       const announce = useSendNotice();
-      return <button onClick={() => void announce("elefant")}>send</button>;
+      return <button onClick={() => void announce("elefant").catch(() => {})}>send</button>;
     }
     render(<SendNoticeProvider><Sender /></SendNoticeProvider>);
     fireEvent.click(screen.getByRole("button", { name: "send" }));
@@ -97,7 +97,7 @@ describe("first send on this device", () => {
 describe("every send", () => {
   function Sender({ to }: { to: "google" | "elefant" }) {
     const announce = useSendNotice();
-    return <button onClick={() => void announce(to)}>send</button>;
+    return <button onClick={() => void announce(to).catch(() => {})}>send</button>;
   }
 
   it("shows a short toast naming the destination, with nothing to click", async () => {
@@ -132,7 +132,7 @@ describe("every send", () => {
 describe("the one-time screen under pressure", () => {
   function Sender({ to, onSent }: { to: "google" | "elefant"; onSent: () => void }) {
     const announce = useSendNotice();
-    return <button onClick={() => void announce(to).then(onSent)}>send</button>;
+    return <button onClick={() => void announce(to).then(onSent, () => {})}>send</button>;
   }
 
   it("lets every waiting send through on one Continue", async () => {
@@ -180,5 +180,68 @@ describe("without the provider", () => {
     );
     summarise();
     expect(await screen.findByText("Acme asks for signature by Friday.")).toBeInTheDocument();
+  });
+});
+
+describe("cancelling the destination notice", () => {
+  it.each(["Cancel", "Escape"])("%s settles every waiting send without sending or remembering acceptance", async (action) => {
+    const sent = vi.fn();
+    const cancelled = vi.fn();
+    function Sender() {
+      const announce = useSendNotice();
+      return <button onClick={() => { void announce("elefant").then(sent, cancelled); }}>send</button>;
+    }
+    render(<SendNoticeProvider><Sender /><Sender /></SendNoticeProvider>);
+    const buttons = screen.getAllByRole("button", { name: "send" });
+    buttons[0]!.focus();
+    for (const button of buttons) fireEvent.click(button);
+    const dialog = await screen.findByRole("dialog");
+    fireEvent.keyDown(screen.getByRole("button", { name: "Continue" }), { key: "Tab", shiftKey: true });
+    expect(screen.getByRole("button", { name: "Cancel" })).toHaveFocus();
+    fireEvent.keyDown(document.activeElement!, { key: "Tab" });
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveFocus();
+    await act(async () => {
+      if (action === "Escape") fireEvent.keyDown(dialog, { key: "Escape" });
+      else fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    });
+    expect(cancelled).toHaveBeenCalledTimes(2);
+    expect(cancelled.mock.calls[0][0].name).toBe("AbortError");
+    expect(sent).not.toHaveBeenCalled();
+    expect(localStorage.getItem("elefant_send_ack_elefant")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(buttons[0]).toHaveFocus();
+    fireEvent.click(buttons[0]!);
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Continue" })));
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
+  it("settles a pending notice on unmount", async () => {
+    const sent = vi.fn();
+    const cancelled = vi.fn();
+    function Sender() {
+      const announce = useSendNotice();
+      return <button onClick={() => void announce("elefant").then(sent, cancelled)}>send</button>;
+    }
+    const { unmount } = render(<SendNoticeProvider><Sender /></SendNoticeProvider>);
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    await screen.findByRole("dialog");
+    await act(async () => unmount());
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(sent).not.toHaveBeenCalled();
+  });
+
+  it.each(["Cancel", "Escape"])("%s leaves the real mail action ready without a request or error", async (action) => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    renderPane({ signedIn: true });
+    summarise();
+    const dialog = await screen.findByRole("dialog");
+    await act(async () => {
+      if (action === "Escape") fireEvent.keyDown(dialog, { key: "Escape" });
+      else fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Summarise this thread" })).toBeEnabled();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

@@ -22,6 +22,7 @@ import { setClickOnlySignIn } from "@/api/auth";
 const host = vi.hoisted(() => ({
   noun: "document",
   composing: false,
+  selection: vi.fn(async () => "The Supplier shall deliver the Goods."),
   insert: vi.fn(async () => {}),
 }));
 vi.mock("@/lib/office", () => ({
@@ -39,7 +40,7 @@ vi.mock("@/store/host", () => ({
   useHost: () => ({
     noun: host.noun,
     ready: () => true,
-    selection: async () => "The Supplier shall deliver the Goods.",
+    selection: host.selection,
     body: async () => "Please sign the NDA by Friday.",
     insert: host.insert,
   }),
@@ -95,6 +96,7 @@ beforeEach(() => {
   localStorage.setItem("elefant_send_ack_elefant", "1");
   host.composing = false;
   host.noun = "document";
+  host.selection.mockResolvedValue("The Supplier shall deliver the Goods.");
   setClickOnlySignIn(null);
 });
 afterEach(() => { vi.unstubAllGlobals(); setClickOnlySignIn(null); });
@@ -209,4 +211,21 @@ describe.each([
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("On its way to Google, with your key")).toBeInTheDocument();
   });
+});
+
+it.each([
+  [false, "The Supplier shall deliver the Goods.", "Your description and the selected text from this document."],
+  [false, "   ", "Your description only; no document text."],
+  [true, "The Supplier shall deliver the Goods.", "Your description only; no document text."],
+])("describes the exact clause scope before consent (copy=%s, selection=%s)", async (copy, selection, scope) => {
+  host.selection.mockResolvedValue(selection);
+  const flow = { ...flows[2], Panel: () => <ClauseDrafting copy={copy} /> };
+  render(pane(flow));
+  send(flow);
+  expect(await screen.findByRole("dialog")).toHaveTextContent(`Draft clause: ${scope}`);
+  expect(runDraft).not.toHaveBeenCalled();
+  // The actual send must keep the selection captured for the notice.
+  host.selection.mockResolvedValue("Changed after consent opened");
+  fireEvent.click(screen.getByRole("button", { name: "I understand" }));
+  await waitFor(() => expect(runDraft).toHaveBeenCalledWith(KEY, "gemini-4-hydrogen", "Draft a payment clause with thirty day terms.", copy || !selection.trim() ? "" : selection));
 });

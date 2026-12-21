@@ -62,7 +62,7 @@ function OwnKeyDrafting({ copy }: { copy?: boolean }) {
       <DraftClause
         copy={copy}
         sendsTo="google"
-        beforeSend={() => confirmGoogleSend(settings.apiKey)}
+        beforeSend={(context) => confirmGoogleSend(settings.apiKey, context)}
         draft={draftWithOwnKey}
         unavailable={settings.apiKey ? undefined : "Add your Gemini API key in Settings to draft."}
       />
@@ -98,6 +98,7 @@ function ClausesContent({
   const [activeDb, setActiveDb] = useState<string | null>(null);
   const [clauses, setClauses] = useState<Clause[]>([]);
   const [search, setSearch] = useState("");
+  const [suggested, setSuggested] = useState(false);
   const [loadingDatabases, setLoadingDatabases] = useState(false);
   const [loadingClauses, setLoadingClauses] = useState(false);
   const beginDatabases = useLatestRequest();
@@ -134,7 +135,7 @@ function ClausesContent({
 
     try {
       const result = await listClauses(activeDb, token);
-      if (isLatest()) setClauses(result);
+      if (isLatest()) { setClauses(result); setSuggested(false); }
     } catch (err) {
       if (isLatest()) setError(err instanceof Error ? err.message : "Failed to load clauses");
     } finally {
@@ -182,12 +183,15 @@ function ClausesContent({
         return;
       }
       await announce("elefant");
+      if (!isLatest()) return;
       const suggestions = await suggestClause(activeDb, selected, token);
       if (!isLatest()) return;
       setClauses(suggestions);
+      setSuggested(true);
       setSearch("");
       setExpanded(null);
     } catch (err) {
+      if ((err instanceof Error || err instanceof DOMException) && err.name === "AbortError") return;
       if (isLatest()) setError(err instanceof Error ? err.message : "Failed to suggest clauses");
     } finally {
       if (isLatest()) setLoadingClauses(false);
@@ -232,6 +236,11 @@ function ClausesContent({
         Suggest from selection
       </button>
 
+      <p className="text-xs text-muted-foreground">Suggestions use only selected text, not the whole document.</p>
+      <p className="text-xs text-muted-foreground">
+        {suggested ? "Suggestions from your selection" : "Clauses"}{" in "}{databases.find((db) => db.id === activeDb)?.name ?? activeDb ?? "your library"}.
+      </p>
+
       {/* Search */}
       <input
         type="text"
@@ -241,6 +250,9 @@ function ClausesContent({
         aria-label="Search clauses"
         className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
       />
+
+      {search && <button type="button" onClick={() => setSearch("")} className="text-xs text-link hover:underline">Clear search</button>}
+      {suggested && <button type="button" disabled={loading} onClick={() => void refreshClauses()} className="text-xs text-link hover:underline disabled:opacity-50">Clear suggestions</button>}
 
       {loading && <p className="text-xs text-muted-foreground"><BreathMark pending size="sm" />Loading clauses...</p>}
       {databasesError && <p className="text-xs text-destructive">{databasesError}</p>}

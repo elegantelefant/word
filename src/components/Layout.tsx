@@ -39,7 +39,8 @@ interface LayoutProps {
 }
 
 export function Layout({ activeTab, onTabChange, onSettingsClick, children }: LayoutProps) {
-  const { tier, user } = useAuth();
+  const { tier, user, token } = useAuth();
+  const signedIn = tier === "paid" && !!token;
 
   return (
     <div className="flex h-screen flex-col">
@@ -50,10 +51,12 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
         </div>
       </header>
 
-      {onTabChange && <nav role="tablist" className="flex border-b border-border">
+      {onTabChange && <nav role="tablist" aria-label="Tools" className="flex border-b border-border">
         {getTabs().map((tab) => {
           // Mammoth and citation checks depend on the plan, so their locks follow /me, not sign-in (#98, #106).
-          const locked = tab.paidOnly && (tier !== "paid" || (tab.feature !== undefined && !planIncludes(user, tab.feature)));
+          const locked = tab.paidOnly && (tab.id === "citations"
+            ? tier === "paid" && !planIncludes(user, "citationCheck")
+            : tier !== "paid" || (tab.feature !== undefined && !planIncludes(user, tab.feature)));
           // A locked tab still opens: its panel says, in one line, which plans include it (#97).
           const isDisabled = tab.disabled;
           return (
@@ -61,6 +64,20 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
               key={tab.id}
               role="tab"
               aria-selected={activeTab === tab.id}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              title={tab.id === "citations" && !locked
+                ? signedIn ? "Citation checking is included with Lite." : "Citation checking is included with Lite. Sign in from Settings."
+                : undefined}
+              onKeyDown={(event) => {
+                if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                event.preventDefault();
+                const tabs = Array.from(event.currentTarget.parentElement!.querySelectorAll<HTMLButtonElement>('[role="tab"]:not(:disabled)'));
+                const index = tabs.indexOf(event.currentTarget);
+                const next = event.key === "Home" ? 0 : event.key === "End" ? tabs.length - 1
+                  : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+                tabs[next]?.focus();
+                tabs[next]?.click();
+              }}
               onClick={() => !isDisabled && onTabChange(tab.id)}
               disabled={isDisabled}
               className={`flex-1 items-center justify-center px-1 py-2.5 text-[11px] font-medium transition-colors ${

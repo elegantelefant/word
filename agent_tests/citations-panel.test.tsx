@@ -238,3 +238,18 @@ describe("Outlook empty selections (#161)", () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  ["Selected [2020] SGCA 1", false, "Selected text"],
+  ["   ", false, "Whole document"],
+  ["", true, "Whole message"],
+])("summarises the checked scope for selection=%s and Outlook=%s", async (selection, outlook, scope) => {
+  const { getSelectedText } = await import("@/lib/office");
+  vi.mocked(getSelectedText).mockResolvedValueOnce(selection);
+  if (outlook) stubMailbox({ mode: "read", body: "See [2020] SGCA 1." });
+  jobFlow([]);
+  renderPanel({ outlook });
+  fireEvent.click(screen.getByRole("button", { name: "Check citations" }));
+  await screen.findByText("No citations found in the text.");
+  expect(screen.getByText(`Scope checked: ${scope}.`)).toBeInTheDocument();
+});

@@ -60,6 +60,8 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
   const [view, setView] = useState<"create" | "list">("list");
   const [requests, setRequests] = useState<LegalRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  const [created, setCreated] = useState(false);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const begin = useLatestRequest();
@@ -67,13 +69,14 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
   const refresh = useCallback(async () => {
     const isLatest = begin();
     setLoading(true);
+    setRefreshError(null);
     setError(null);
 
     try {
       const result = await listLegalRequests(token);
       if (isLatest()) setRequests(result);
     } catch (err) {
-      if (isLatest()) setError(err instanceof Error ? err.message : "Failed to load requests");
+      if (isLatest()) setRefreshError(err instanceof Error ? err.message : "Failed to load requests");
     } finally {
       if (isLatest()) setLoading(false);
     }
@@ -95,7 +98,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
         </button>
         {canLodge && (
           <button
-            onClick={() => setView("create")}
+            onClick={() => { setCreated(false); setView("create"); }}
             className={`rounded px-2 py-1 text-xs font-medium ${
               view === "create" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
             }`}
@@ -115,17 +118,20 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
       </div>
 
       {!canLodge && <p className="text-xs text-muted-foreground">{MAMMOTH_NOT_ENABLED}</p>}
+      {created && <p role="status" className="text-xs text-muted-foreground">Request submitted.</p>}
+      {refreshError && <div role="alert" className="text-xs text-destructive"><p>Couldn’t refresh requests. Use Refresh to try again.</p><p>{refreshError}</p></div>}
       {error && <p className="text-xs text-destructive">{error}</p>}
 
       {canLodge && view === "create" ? (
         <CreateForm
           token={token}
           onCreated={() => {
+            setCreated(true);
             setView("list");
             refresh();
           }}
         />
-      ) : (
+      ) : refreshError && requests.length === 0 ? null : (
         <RequestList requests={requests} loading={loading} onError={setError} />
       )}
     </div>
@@ -165,7 +171,7 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
       if (err instanceof ApiError && err.status === 403) {
         setError(MAMMOTH_NOT_ENABLED);
       } else {
-        setError(err instanceof Error ? err.message : "Failed to create request");
+        setError(`Couldn’t submit the request. Your form is still here. ${err instanceof Error ? err.message : "Please try again."}`);
       }
     } finally {
       setSubmitting(false);
