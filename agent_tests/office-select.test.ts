@@ -65,12 +65,32 @@ describe("selectText (#106)", () => {
   });
 });
 
-describe("insertText read-only guard", () => {
+describe("insertText safe default and read-only guard", () => {
+  it("defaults location to end with a trailing paragraph break instead of replacing selection", async () => {
+    const insert = vi.fn();
+    vi.stubGlobal("Word", {
+      InsertLocation: { replace: "Replace", end: "End" },
+      run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
+    });
+    await insertText("Suggested clause");
+    expect(insert).toHaveBeenCalledWith("Suggested clause\r", "End");
+  });
+
+  it("preserves an existing trailing line break on default end insertion", async () => {
+    const insert = vi.fn();
+    vi.stubGlobal("Word", {
+      InsertLocation: { replace: "Replace", end: "End" },
+      run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
+    });
+    await insertText("Suggested clause\n");
+    expect(insert).toHaveBeenCalledWith("Suggested clause\n", "End");
+  });
+
   it("refuses replace in ReadOnly mode before calling Word", async () => {
     const run = vi.fn();
     vi.stubGlobal("Office", { context: { document: { mode: "readOnly" } }, DocumentMode: { ReadOnly: "readOnly" } });
     vi.stubGlobal("Word", { run });
-    await expect(insertText("Replacement")).rejects.toThrow("This document is read-only. Switch to editing mode to replace text.");
+    await expect(insertText("Replacement", "replace")).rejects.toThrow("This document is read-only. Switch to editing mode to replace text.");
     expect(run).not.toHaveBeenCalled();
   });
 
@@ -81,7 +101,7 @@ describe("insertText read-only guard", () => {
       InsertLocation: { replace: "Replace", end: "End" },
       run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
     });
-    await insertText("Replacement");
+    await insertText("Replacement", "replace");
     expect(insert).toHaveBeenCalledWith("Replacement", "Replace");
   });
 });

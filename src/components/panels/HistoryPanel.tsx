@@ -2,13 +2,12 @@
 // ABOUTME: Free tier stores reviews in localStorage; paid tier fetches from API.
 
 import { BreathMark } from "@/components/BreathMark";
-import { useState, useCallback } from "react";
+import { useState, useCallback, useMemo } from "react";
 import { useAuth } from "@/store/auth";
 import { getJobResult, listJobs } from "@/api/jobs";
 import { getLocalHistory } from "@/lib/history";
 import type { LocalHistoryItem } from "@/lib/history";
-import { ReviewResults } from "./ReviewPanel";
-import { insertText, isOfficeReady } from "@/lib/office";
+import { ReviewResults, useReviewDocumentActions } from "./ReviewPanel";
 import type { Job, JobResult } from "@/types/api";
 import { useRefreshOnActive } from "@/hooks/useRefreshOnActive";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -58,12 +57,19 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
   const [opened, setOpened] = useState<{ id: string; type: string; result: JobResult["result"] } | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
   const beginResult = useLatestRequest();
+  const docActions = useReviewDocumentActions(setError);
+
+  const openedReview = useMemo(
+    () => (opened?.type === "review" && opened.result ? { ...opened.result, summary: opened.result.summary ?? "" } : null),
+    [opened],
+  );
 
   async function openResult(job: Job) {
     const isLatest = beginResult();
     setOpening(job.id);
     setOpened(null);
     setError(null);
+    docActions.clearActionStatus();
     try {
       const response = await getJobResult(job.id, token);
       if (!isLatest()) return;
@@ -75,16 +81,6 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
       if (isLatest()) setError(err instanceof Error ? err.message : "Failed to load result");
     } finally {
       if (isLatest()) setOpening(null);
-    }
-  }
-
-  async function handleInsert(text: string) {
-    if (!isOfficeReady()) return;
-    setError(null);
-    try {
-      await insertText(text);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to insert text");
     }
   }
 
@@ -141,7 +137,7 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
     <div className="space-y-2">
       {header}
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
 
       {jobs.map((job) => (
         <div key={job.id} className="rounded border border-border p-2">
@@ -164,9 +160,10 @@ function ApiHistory({ token, active }: { token: string; active: boolean }) {
             </button>
           )}
           {opened?.id === job.id && opened.result && (
-            <div className="mt-2">
-              {opened.type === "review" ? (
-                <ReviewResults result={{ ...opened.result, summary: opened.result.summary ?? "" }} onInsert={handleInsert} />
+            <div className="mt-2 space-y-2">
+              {docActions.actionStatus && <p role="status" className="text-xs text-muted-foreground">{docActions.actionStatus}</p>}
+              {openedReview ? (
+                <ReviewResults result={openedReview} {...docActions.props} />
               ) : typeof opened.result.report === "string" ? (
                 <p className="whitespace-pre-wrap text-xs text-foreground">{opened.result.report}</p>
               ) : null}

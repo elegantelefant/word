@@ -113,9 +113,14 @@ describe("App", () => {
     const { isOfficeReady, getSelectedText, insertText } = await import("@/lib/office");
     vi.mocked(isOfficeReady).mockReturnValue(true);
     vi.mocked(getSelectedText).mockResolvedValue("Contract text with an unlimited liability clause.");
-    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response(JSON.stringify({
-      jobId: "review-job", pollUrl: "/api/v1/jobs/review-job", status: "queued",
-    })));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/playbooks")) {
+        return new Response(JSON.stringify({ playbooks: [] }));
+      }
+      return new Response(JSON.stringify({
+        jobId: "review-job", pollUrl: "/api/v1/jobs/review-job", status: "queued",
+      }));
+    });
     const { pollForResult } = await import("@/lib/polling");
     vi.mocked(pollForResult).mockResolvedValueOnce({
       id: "review-job", status: "completed", result: {
@@ -141,7 +146,14 @@ describe("App", () => {
     expect(screen.getByText("negotiate")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Insert", exact: true })).not.toBeInTheDocument();
     expect(insertText).not.toHaveBeenCalled();
-    expect(pollForResult).toHaveBeenCalledWith("review-job", "paid-token");
+    expect(pollForResult).toHaveBeenCalledWith(
+      "review-job",
+      "paid-token",
+      undefined,
+      undefined,
+      expect.any(AbortSignal),
+      expect.any(Function),
+    );
   });
 
   it("refetches clauses when returning to the Clauses tab", async () => {
@@ -172,20 +184,23 @@ describe("App", () => {
       content: "Updated text",
     };
 
+    let clauseFetchCount = 0;
     const fetchSpy = vi
       .spyOn(globalThis, "fetch")
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ databases: [database] })),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ clauses: [initialClause] })),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ databases: [database] })),
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ clauses: [refreshedClause] })),
-      );
+      .mockImplementation(async (input) => {
+        const url = String(input);
+        if (url.endsWith("/playbooks")) {
+          return new Response(JSON.stringify({ playbooks: [] }));
+        }
+        if (url.endsWith("/clause-databases")) {
+          return new Response(JSON.stringify({ databases: [database] }));
+        }
+        if (url.includes("/clauses")) {
+          clauseFetchCount++;
+          return new Response(JSON.stringify({ clauses: [clauseFetchCount === 1 ? initialClause : refreshedClause] }));
+        }
+        throw new Error(`Unexpected fetch: ${url}`);
+      });
 
     render(<App />);
     const navigation = screen.getByRole("tablist");
@@ -208,7 +223,8 @@ describe("App", () => {
       expect(screen.getByText("Refreshed Clause")).toBeInTheDocument();
     });
 
-    expect(fetchSpy).toHaveBeenCalledTimes(4);
+    const clauseCalls = fetchSpy.mock.calls.filter(([url]) => String(url).includes("/clause-databases"));
+    expect(clauseCalls).toHaveLength(4);
   });
 });
 

@@ -174,7 +174,7 @@ describe("Review on Lite (#98)", () => {
     const { ReviewPanel } = await import("@/components/panels/ReviewPanel");
     const { getSelectedText } = await import("@/lib/office");
     vi.mocked(getSelectedText).mockResolvedValue("The Supplier shall deliver the Goods on time.");
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(envelope(429, "over_plan_quota", "You've used up this period's allowance."));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => envelope(429, "over_plan_quota", "You've used up this period's allowance."));
     const { UIContext } = await import("@/store/ui");
     renderSignedIn(<UIContext value={{ openSettings: () => {} } as never}><ReviewPanel /></UIContext>);
 
@@ -190,7 +190,7 @@ describe("Review plans link with upsell off (#98)", () => {
     const { ReviewPanel } = await import("@/components/panels/ReviewPanel");
     const { getSelectedText } = await import("@/lib/office");
     vi.mocked(getSelectedText).mockResolvedValue("The Supplier shall deliver the Goods on time.");
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(envelope(403, "feature_disabled", "This isn't included in your current plan. Upgrade to turn it on."));
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => envelope(403, "feature_disabled", "This isn't included in your current plan. Upgrade to turn it on."));
     const { UIContext } = await import("@/store/ui");
     renderSignedIn(<UIContext value={{ openSettings: () => {} } as never}><ReviewPanel /></UIContext>, LITE_ME, false);
 

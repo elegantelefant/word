@@ -66,6 +66,69 @@ describe("pollForResult", () => {
 
     await expect(pollForResult("j1", "token", 2, 10)).rejects.toThrow("Job timed out");
   });
+
+  it("polls up to 300 default attempts (600s at 2s) before timing out", async () => {
+    const running = { id: "j1", type: "review", status: "running", createdAt: "2025-01-01" };
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(
+      () => Promise.resolve(new Response(JSON.stringify(running))),
+    );
+
+    await expect(pollForResult("j1", "token", undefined, 0)).rejects.toThrow("Job timed out");
+    expect(fetchSpy).toHaveBeenCalledTimes(300);
+  });
+
+  it("completes past the old 60-attempt cap using default maxAttempts", async () => {
+    const running = { id: "j1", type: "review", status: "running", createdAt: "2025-01-01" };
+    const completed = { id: "j1", type: "review", status: "completed", createdAt: "2025-01-01" };
+    const resultResponse = { id: "j1", status: "completed", result: { summary: "Long review finished" } };
+    let polls = 0;
+
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      if (String(input).endsWith("/result")) return new Response(JSON.stringify(resultResponse));
+      polls++;
+      return new Response(JSON.stringify(polls <= 65 ? running : completed));
+    });
+
+    const result = await pollForResult("j1", "token", undefined, 0);
+    expect(result.result).toEqual({ summary: "Long review finished" });
+    expect(polls).toBe(66);
+  });
+
+  it("invokes onProgress with attempt, elapsedMs, status, and backend message on each pending poll", async () => {
+    const queued = { id: "j1", type: "review", status: "queued", createdAt: "2025-01-01" };
+    const running = {
+      id: "j1",
+      type: "review",
+      status: "running",
+      progress: { step: 2, total: 5, msg: "Checking clauses" },
+      createdAt: "2025-01-01",
+    };
+    const completed = { id: "j1", type: "review", status: "completed", createdAt: "2025-01-01" };
+    const resultResponse = { id: "j1", status: "completed", result: { summary: "Done" } };
+    const onProgress = vi.fn();
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify(queued)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(running)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(completed)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(resultResponse)));
+
+    await pollForResult("j1", "token", 5, 1, undefined, onProgress);
+
+    expect(onProgress).toHaveBeenCalledTimes(2);
+    expect(onProgress).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      attempt: 1,
+      status: "queued",
+      message: undefined,
+    }));
+    expect(onProgress).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      attempt: 2,
+      status: "running",
+      message: "Checking clauses",
+    }));
+    expect(onProgress.mock.calls[0]![0].elapsedMs).toBeGreaterThanOrEqual(0);
+    expect(onProgress.mock.calls[1]![0].elapsedMs).toBeGreaterThanOrEqual(onProgress.mock.calls[0]![0].elapsedMs);
+  });
 });
 
 

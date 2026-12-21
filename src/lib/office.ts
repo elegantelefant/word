@@ -23,7 +23,7 @@ export async function getDocumentBody(): Promise<string> {
   });
 }
 
-export async function insertText(text: string, location: "replace" | "end" = "replace"): Promise<void> {
+export async function insertText(text: string, location: "replace" | "end" = "end"): Promise<void> {
   if (location === "replace" && typeof Office !== "undefined" &&
     Office.context?.document?.mode !== undefined && Office.context.document.mode === Office.DocumentMode?.ReadOnly) {
     throw new Error("This document is read-only. Switch to editing mode to replace text.");

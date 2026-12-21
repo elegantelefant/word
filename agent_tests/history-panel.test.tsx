@@ -1,7 +1,7 @@
 // ABOUTME: Tests for HistoryPanel component rendering.
 // ABOUTME: Verifies local history (free tier) and API history (paid tier) display.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HistoryPanel } from "@/components/panels/HistoryPanel";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
@@ -33,6 +33,8 @@ beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
 });
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe("HistoryPanel — free tier (local history)", () => {
   it("shows empty state when no local history", () => {
@@ -367,5 +369,145 @@ describe("HistoryPanel — token change", () => {
     await waitFor(() => {
       expect(fetchSpy.mock.calls.map(([, init]) => new Headers(init?.headers).get("Authorization"))).toContain("Bearer tok-2");
     });
+  });
+});
+
+function stubWordHost(documentText: string, mode = "readWrite") {
+  const select = vi.fn();
+  const insertComment = vi.fn();
+  const rangeInsert = vi.fn();
+  const selectionInsert = vi.fn();
+  const modes: string[] = [];
+  let tracking = "TrackMineOnly";
+  const search = vi.fn((query: string, options: { matchCase: boolean }) => {
+    const literal = query.replace(/\^\^/g, "^");
+    const haystack = options.matchCase ? documentText : documentText.toLowerCase();
+    const needle = options.matchCase ? literal : literal.toLowerCase();
+    const index = haystack.indexOf(needle);
+    const items = index >= 0 ? [{
+      text: documentText.slice(index, index + literal.length),
+      load: vi.fn(),
+      select: () => select(documentText.slice(index, index + literal.length)),
+      insertComment: (comment: string) => insertComment(documentText.slice(index, index + literal.length), comment),
+      insertText: (replacement: string, location: string) => rangeInsert(documentText.slice(index, index + literal.length), replacement, location, tracking),
+    }] : [];
+    return { items, load: vi.fn() };
+  });
+  const document = {
+    body: { search },
+    getSelection: () => ({ insertText: selectionInsert }),
+    load: vi.fn(),
+    get changeTrackingMode() { return tracking; },
+    set changeTrackingMode(value: string) { modes.push(value); tracking = value; },
+  };
+  const isSetSupported = vi.fn((set: string, required: string) => set === "WordApi" && Number(required) <= 1.4);
+  vi.stubGlobal("Office", {
+    context: { requirements: { isSetSupported }, document: { mode } },
+    DocumentMode: { ReadOnly: "readOnly" },
+  });
+  vi.stubGlobal("Word", {
+    run: async (fn: (ctx: unknown) => Promise<unknown>) => fn({ document, sync: async () => {} }),
+    InsertLocation: { replace: "Replace", end: "End" },
+    ChangeTrackingMode: { trackAll: "TrackAll" },
+  });
+  return { select, insertComment, rangeInsert, selectionInsert, modes };
+}
+
+describe("HistoryPanel — Word document actions (#188)", () => {
+  const job = { id: "j1", type: "review", status: "completed", createdAt: "2025-06-01T10:00:00Z" };
+
+  it("wires Show in document, Add comment, Apply with Track Changes, and Inserted ✓ in Word", async () => {
+    const host = stubWordHost("Section 3.1 The Supplier has unlimited liability for all claims.");
+    const review = {
+      jobType: "review",
+      summary: "Reviewed NDA",
+      issues: [{
+        title: "Liability cap",
+        category: "risk",
+        severity: "high",
+        description: "Uncapped liability",
+        clauseReference: "Section 3.1",
+        targetQuote: "unlimited liability",
+        replacement: "liability capped at fees paid",
+      }],
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [job] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "j1", status: "completed", result: review })));
+
+    renderWithAuth(makeAuth({ tier: "paid", token: "tok-123" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText("Reviewed NDA");
+
+    fireEvent.click(screen.getByRole("button", { name: "Show in document" }));
+    await waitFor(() => expect(host.select).toHaveBeenCalledWith("unlimited liability"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(host.insertComment).toHaveBeenCalledWith(
+      "unlimited liability",
+      "Liability cap\n\nUncapped liability\n\nliability capped at fees paid",
+    ));
+    expect(await screen.findByRole("status")).toHaveTextContent("Comment added.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply with Track Changes" }));
+    await waitFor(() => expect(host.rangeInsert).toHaveBeenCalledWith(
+      "unlimited liability",
+      "liability capped at fees paid",
+      "Replace",
+      "TrackAll",
+    ));
+    expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
+    expect(await screen.findByRole("status")).toHaveTextContent("Change applied with Track Changes.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+    await waitFor(() => expect(host.selectionInsert).toHaveBeenCalledWith("liability capped at fees paid\r", "End"));
+    expect(await screen.findByRole("button", { name: "Inserted ✓" })).toBeInTheDocument();
+  });
+
+  it("jumps to clauseReference when targetQuote is missing and reports missing text", async () => {
+    const host = stubWordHost("Section 3.1 Governing Law");
+    const review = {
+      jobType: "review",
+      summary: "Reviewed clauses",
+      issues: [
+        { description: "Check governing law", clauseReference: "Section 3.1" },
+        { description: "Missing section", clauseReference: "Section 9.9" },
+      ],
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [job] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "j1", status: "completed", result: review })));
+
+    renderWithAuth(makeAuth({ tier: "paid", token: "tok-123" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    const buttons = await screen.findAllByRole("button", { name: "Show in document" });
+    expect(buttons).toHaveLength(2);
+
+    fireEvent.click(buttons[0]!);
+    await waitFor(() => expect(host.select).toHaveBeenCalledWith("Section 3.1"));
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    fireEvent.click(buttons[1]!);
+    expect(await screen.findByRole("alert")).toHaveTextContent("This text could not be found in the document.");
+  });
+
+  it("omits document action buttons when Office is unavailable", async () => {
+    const review = {
+      jobType: "review",
+      summary: "Reviewed outside Word",
+      issues: [{ description: "Uncapped liability", targetQuote: "unlimited liability", replacement: "capped liability" }],
+    };
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [job] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "j1", status: "completed", result: review })));
+
+    renderWithAuth(makeAuth({ tier: "paid", token: "tok-123" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    await screen.findByText("Reviewed outside Word");
+
+    expect(screen.queryByRole("button", { name: "Show in document" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add comment" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Apply with Track Changes" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Insert" })).toBeNull();
   });
 });

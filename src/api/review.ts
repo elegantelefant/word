@@ -5,7 +5,9 @@ import type { JobCreated, JobResult, ReviewRequest, ReviewResponse, ResearchRequ
 import { z } from "zod";
 import { getJobResultResponse } from "@/api/generated/schemas";
 import { apiFetch } from "./client";
-import { pollForResult } from "@/lib/polling";
+import { pollForResult, type PollProgress } from "@/lib/polling";
+
+export type { PollProgress };
 
 // Find contracts by their discriminator so generated union ordering can change.
 // Keep accepting older payloads without jobType and preserving future fields.
@@ -72,16 +74,43 @@ export async function reviewFree(
   };
 }
 
+export interface PlaybookSummary {
+  id: string;
+  name: string;
+  description?: string | null;
+  kind?: string;
+}
+
+interface PlaybookListResponse {
+  playbooks?: PlaybookSummary[];
+}
+
+/** Lists the signed-in organisation's playbooks for paid reviews. */
+export async function listPlaybooks(token: string, signal?: AbortSignal): Promise<PlaybookSummary[]> {
+  const res = await apiFetch<PlaybookListResponse>("/playbooks", token, { signal });
+  return Array.isArray(res.playbooks) ? res.playbooks : [];
+}
+
+export interface PaidReviewOptions {
+  perspective?: string;
+  signal?: AbortSignal;
+  onProgress?: (progress: PollProgress) => void;
+}
+
 /** Paid-tier review: POST /review → poll job → get result. */
 export async function reviewPaid(
   text: string,
   token: string,
   instructions?: string,
   context?: ReviewRequest["context"],
+  options?: PaidReviewOptions,
 ): Promise<ReviewResponse> {
   const body: ReviewRequest = { text, instructions, context };
-  const job = await apiFetch<JobCreated>("/review", token, { method: "POST", body });
-  const result = await pollForResult(job.jobId, token);
+  if (options?.perspective) body.perspective = options.perspective;
+  const job = await apiFetch<JobCreated>("/review", token, { method: "POST", body, signal: options?.signal });
+  const result = options?.signal || options?.onProgress
+    ? await pollForResult(job.jobId, token, undefined, undefined, options.signal, options.onProgress)
+    : await pollForResult(job.jobId, token);
   return parseJobResult(reviewResultSchema, result.result, "review");
 }
 
