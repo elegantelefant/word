@@ -16,7 +16,7 @@ Elefant helps legal professionals review documents, identify risks, explore clau
 - Insert suggested changes into the document.
 - Search and browse clause databases with Elefant Pro.
 - Access legal requests, full analysis, and review history.
-- Use your own Gemini API key. Elefant Pro sign-in is not yet available.
+- Use your own Gemini API key, or sign in with an Elefant account.
 
 ## Free BYOK and Elefant Pro
 
@@ -30,7 +30,7 @@ Elefant helps legal professionals review documents, identify risks, explore clau
 | Full analysis | — | Yes |
 | History | Local review history | Elefant account job history |
 
-Elefant Pro is not yet available: sign-in is still being completed. The Pro column shows what it will include.
+Sign in to Elefant from Settings to use the Pro features.
 
 BYOK means **bring your own key**. Free-tier users can create a Gemini API key through [Google AI Studio](https://aistudio.google.com/apikey).
 
