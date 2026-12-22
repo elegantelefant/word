@@ -7,18 +7,28 @@ export const API_URL = import.meta.env.VITE_API_URL || "https://elefant.legal/ap
 const TOKEN_KEY = "elefant_token";
 let memoryToken: string | null = null;
 
+function scrubLegacyLocalStorageToken(): void {
+  try {
+    localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // A host may block localStorage; scrubbing must never throw.
+  }
+}
+
 export function getSavedToken(): string | null {
+  scrubLegacyLocalStorageToken();
   if (memoryToken !== null) return memoryToken;
   try {
-    return localStorage.getItem(TOKEN_KEY);
+    return sessionStorage.getItem(TOKEN_KEY);
   } catch {
     return null;
   }
 }
 
 export function saveToken(token: string): void {
+  scrubLegacyLocalStorageToken();
   try {
-    localStorage.setItem(TOKEN_KEY, token);
+    sessionStorage.setItem(TOKEN_KEY, token);
     memoryToken = null;
   } catch {
     // A host may block storage (Safari ITP, Firefox ETP, Private Mode); keep the token for this session.
@@ -29,10 +39,11 @@ export function saveToken(token: string): void {
 export function clearToken(): void {
   memoryToken = null;
   try {
-    localStorage.removeItem(TOKEN_KEY);
+    sessionStorage.removeItem(TOKEN_KEY);
   } catch {
     // A host may block storage; clearing in-memory auth must still succeed.
   }
+  scrubLegacyLocalStorageToken();
 }
 
 // The HTTP client can expire a session from any endpoint, including while /me is pending.
@@ -80,6 +91,17 @@ export class NetworkError extends Error {
   }
 }
 
+function forbiddenAccountMessage(code?: string, reason?: string): string | null {
+  const signal = `${code ?? ""} ${reason ?? ""}`;
+  if (/suspend/i.test(signal)) {
+    return "Your Elefant account is currently suspended. Visit elefant.legal or contact support for help.";
+  }
+  if (/mfa|two.?factor|2fa/i.test(signal)) {
+    return "Two-factor authentication is required for your account. Complete setup at elefant.legal, then sign in again.";
+  }
+  return null;
+}
+
 interface RequestOptions {
   method?: string;
   body?: unknown;
@@ -120,7 +142,9 @@ export async function apiFetch<T>(path: string, token: string, options: RequestO
     // A plain 429 is the edge rate limiter; a quota refusal carries its own message and reason (#98).
     let message = res.status === 429
       ? "Too many requests. Please wait a moment."
-      : "Something went wrong while contacting Elefant. Please try again.";
+      : res.status === 403
+        ? "You don't have access to this action. Check your account at elefant.legal."
+        : "Something went wrong while contacting Elefant. Please try again.";
     let reason: string | undefined;
 
     try {
@@ -133,17 +157,33 @@ export async function apiFetch<T>(path: string, token: string, options: RequestO
         // Backend refusals arrive as an error envelope: the reason sits in data.detail (monorepo error_responses.py).
         const detail = data && "detail" in data && typeof data.detail === "object" && data.detail !== null
           ? data.detail
-          : undefined;
+          : "detail" in body && typeof body.detail === "object" && body.detail !== null
+            ? body.detail
+            : undefined;
 
         if (detail && "reason" in detail && typeof detail.reason === "string") {
           reason = detail.reason;
+        } else if ("reason" in body && typeof body.reason === "string") {
+          reason = body.reason;
         }
+
+        const code = data && "code" in data && typeof data.code === "string"
+          ? data.code
+          : "code" in body && typeof body.code === "string"
+            ? body.code
+            : undefined;
+
+        const accountGateMessage = res.status === 403
+          ? forbiddenAccountMessage(code, reason)
+          : null;
 
         // Nitro copies statusMessage ("backend_error", "Too Many Requests") into the top-level message,
         // so the backend's own words in data win, and a top-level copy of statusMessage is no message.
         // A 5xx without a reason is the proxy's or the platform's own diagnostics: not for users.
         const showsBackendMessage = res.status < 500 || reason !== undefined;
-        if (showsBackendMessage && data && "message" in data && typeof data.message === "string") {
+        if (accountGateMessage !== null) {
+          message = accountGateMessage;
+        } else if (showsBackendMessage && data && "message" in data && typeof data.message === "string") {
           message = data.message;
         } else if (showsBackendMessage && "message" in body && typeof body.message === "string"
           && !("statusMessage" in body && body.statusMessage === body.message)) {

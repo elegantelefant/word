@@ -4,7 +4,7 @@
 import { test, expect } from "@playwright/test";
 
 test.describe("Settings persistence across reload", () => {
-  test("API key survives page reload", async ({ page }) => {
+  test("API key survives same-tab reload in sessionStorage and never writes to localStorage", async ({ page }) => {
     await page.goto("/");
 
     // Set an API key
@@ -12,24 +12,56 @@ test.describe("Settings persistence across reload", () => {
     await page.getByPlaceholder("AIza...").fill("AIzaSyReloadTest");
     await page.getByRole("button", { name: "Close" }).click();
 
-    // Reload
+    // Verify API key is kept out of persistent localStorage
+    const stored = await page.evaluate(() => ({
+      localSettings: localStorage.getItem("elefant_settings"),
+      sessionKey: sessionStorage.getItem("elefant_api_key"),
+    }));
+    expect(stored.localSettings ?? "").not.toContain("AIzaSyReloadTest");
+    expect(stored.sessionKey).toBe("AIzaSyReloadTest");
+
+    // Reload in same tab — sessionStorage keeps the key for this session
     await page.reload();
     await page.locator("footer").getByRole("button", { name: "Settings" }).click();
 
     await expect(page.getByPlaceholder("AIza...")).toHaveValue("AIzaSyReloadTest");
+
+    // Explicit Remove API key control wipes it immediately
+    await page.getByRole("button", { name: "Remove API key" }).click();
+    await expect(page.getByPlaceholder("AIza...")).toHaveValue("");
+    await expect(page.getByRole("status").filter({ hasText: "API key removed." })).toBeVisible();
   });
 
-  test("model selection survives page reload", async ({ page }) => {
+  test("model selection survives page reload and new session", async ({ page }) => {
     await page.goto("/");
 
     await page.locator("footer").getByRole("button", { name: "Settings" }).click();
     await page.locator("select").selectOption("gemini-3.8-flash");
     await page.getByRole("button", { name: "Close" }).click();
 
+    // Clearing sessionStorage simulates a new browser session — model persists, key does not
+    await page.evaluate(() => sessionStorage.clear());
     await page.reload();
     await page.locator("footer").getByRole("button", { name: "Settings" }).click();
 
     await expect(page.locator("select")).toHaveValue("gemini-3.8-flash");
+  });
+
+  test("Clear local history wipes stored local reviews", async ({ page }) => {
+    await page.goto("/");
+    await page.evaluate(() => {
+      localStorage.setItem(
+        "elefant_history",
+        JSON.stringify([{ id: "1", type: "review", summary: "Confidential review", timestamp: "2026-12-22T00:00:00Z" }]),
+      );
+    });
+
+    await page.locator("footer").getByRole("button", { name: "Settings" }).click();
+    await page.getByRole("button", { name: "Clear local history" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Local history cleared." })).toBeVisible();
+
+    const remaining = await page.evaluate(() => localStorage.getItem("elefant_history"));
+    expect(remaining).toBeNull();
   });
 });
 
@@ -110,7 +142,10 @@ test.describe("Review without API key", () => {
     await page.goto("/");
 
     // Clear any saved settings
-    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
     await page.reload();
 
     const reviewBtn = page.locator("main").getByRole("button", { name: "Review Document" });
@@ -119,7 +154,10 @@ test.describe("Review without API key", () => {
 
   test("shows helpful guidance message", async ({ page }) => {
     await page.goto("/");
-    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
     await page.reload();
 
     await expect(page.getByText(/Gemini API key/).filter({ visible: true })).toBeVisible();
@@ -129,28 +167,30 @@ test.describe("Review without API key", () => {
 });
 
 test.describe("Auth state handling", () => {
-  test("app handles expired/invalid token gracefully", async ({ page }) => {
+  test("app handles expired/invalid sessionStorage token gracefully and scrubs legacy localStorage token", async ({ page }) => {
     await page.goto("/");
 
-    // Inject a fake token into localStorage to simulate expired session
+    // Inject a fake token into sessionStorage and a legacy token into localStorage
     await page.evaluate(() => {
-      localStorage.setItem("elefant_token", "expired-token-12345");
+      sessionStorage.setItem("elefant_token", "expired-token-12345");
+      localStorage.setItem("elefant_token", "legacy-local-token");
     });
 
-    // Reload — the app will try to call /me with this token and get an error
+    // Reload — the app will scrub legacy localStorage and try /me with sessionStorage token
     await page.reload();
 
-    // Should fall back to free tier gracefully, not crash
+    // Should fall back to free tier gracefully, not crash, and scrub legacy localStorage token
     await expect(page.locator("footer")).toContainText("Free");
     await expect(page.getByText("Something went wrong")).not.toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem("elefant_token"))).toBeNull();
   });
 
   test("free tier shows all free features after token failure", async ({ page }) => {
     await page.goto("/");
 
-    // Inject bad token
+    // Inject bad token into sessionStorage
     await page.evaluate(() => {
-      localStorage.setItem("elefant_token", "bad-token");
+      sessionStorage.setItem("elefant_token", "bad-token");
     });
     await page.reload();
 
@@ -202,9 +242,12 @@ test.describe("Layout edge cases", () => {
 });
 
 test.describe("Empty and boundary states", () => {
-  test("clean localStorage shows default state", async ({ page }) => {
+  test("clean storage shows default state", async ({ page }) => {
     await page.goto("/");
-    await page.evaluate(() => localStorage.clear());
+    await page.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
     await page.reload();
 
     // Default model

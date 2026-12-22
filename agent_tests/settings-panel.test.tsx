@@ -9,7 +9,8 @@ import { SettingsContext, type SettingsContextValue } from "@/store/settings";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
 import { AUTH_INITIAL } from "@/store/auth";
 import { HostContext, WORD_HOST } from "@/store/host";
-import { setClickOnlySignIn } from "@/api/auth";
+import { setClickOnlySignIn, saveToken, clearToken } from "@/api/auth";
+import { addToLocalHistory, clearLocalHistory, getLocalHistory } from "@/lib/history";
 
 const noop = () => {};
 const noopAsync = async () => {};
@@ -50,9 +51,17 @@ function renderSettings(
 
 beforeEach(() => {
   vi.restoreAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
+  clearLocalHistory();
   setClickOnlySignIn(null);
 });
-afterEach(() => setClickOnlySignIn(null));
+afterEach(() => {
+  clearToken();
+  clearLocalHistory();
+  setClickOnlySignIn(null);
+});
 
 describe("SettingsPanel", () => {
   it.each([
@@ -180,7 +189,7 @@ describe("SettingsPanel", () => {
   });
 
   it("retries with the saved token from the account error (#87)", () => {
-    localStorage.setItem("elefant_token", "saved-token");
+    saveToken("saved-token");
     const login = vi.fn(async () => {});
     renderSettings({}, { error: "Couldn't load your Elefant account. Check your connection and try again.", login });
 
@@ -189,22 +198,83 @@ describe("SettingsPanel", () => {
     expect(login).toHaveBeenCalledWith("saved-token");
   });
 
-  it("shows account info and sign-out for paid tier", () => {
+  it("shows account info (name, email, org, plan pill, Manage plan) and sign-out for paid tier", () => {
     renderSettings({}, {
       tier: "paid",
       token: "tok-123",
       user: {
         user: { id: "u1", email: "test@acme.com", name: "Jane Doe" },
         org: { id: "o1", name: "Acme Corp", slug: "acme", accountType: "commercial" },
-        entitlements: {},
-      },
+        entitlements: { plan: "pro" },
+      } as never,
     });
 
     expect(screen.getByText("Jane Doe")).toBeInTheDocument();
+    expect(screen.getByText("test@acme.com")).toBeInTheDocument();
     expect(screen.getByText("Acme Corp")).toBeInTheDocument();
+    expect(screen.getByText("Pro")).toBeInTheDocument();
+    const managePlan = screen.getByRole("link", { name: /^Manage plan/ });
+    expect(managePlan).toHaveAttribute("href", "https://elefant.legal/billing");
+    expect(managePlan).toHaveAttribute("target", "_blank");
+    expect(managePlan).toHaveClass("underline");
     expect(screen.getByText("Sign out")).toBeInTheDocument();
     // Should NOT show API key input or model picker for paid users
     expect(screen.queryByPlaceholderText("AIza...")).not.toBeInTheDocument();
+  });
+
+  it("hides Manage plan link when upsell is disabled (Teams mobile)", () => {
+    render(
+      <UpsellContext value={false}>
+        <SettingsContext value={{ settings: { apiKey: "", model: "gemini-4-hydrogen" }, updateSettings: vi.fn() }}>
+          <AuthContext value={{
+            ...AUTH_INITIAL,
+            tier: "paid",
+            token: "tok-123",
+            user: {
+              user: { id: "u1", email: "test@acme.com", name: "Jane Doe" },
+              org: null,
+              entitlements: { plan: "pro" },
+            } as never,
+            login: noopAsync,
+            logout: noop,
+          }}>
+            <SettingsPanel onClose={noop} />
+          </AuthContext>
+        </SettingsContext>
+      </UpsellContext>,
+    );
+
+    expect(screen.getByText("test@acme.com")).toBeInTheDocument();
+    expect(screen.getByText("Pro")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Manage plan/i })).not.toBeInTheDocument();
+  });
+
+  it("removes the BYOK API key when Remove API key is clicked (#195)", () => {
+    const updateSettings = vi.fn();
+    renderSettings({ settings: { apiKey: "AIzaSySecret", model: "gemini-4-hydrogen" }, updateSettings });
+
+    const removeBtn = screen.getByRole("button", { name: "Remove API key" });
+    expect(removeBtn).toBeEnabled();
+    fireEvent.click(removeBtn);
+
+    expect(updateSettings).toHaveBeenCalledWith({ apiKey: "" });
+    expect(screen.getByRole("status")).toHaveTextContent("API key removed.");
+  });
+
+  it("disables Remove API key when no API key is configured", () => {
+    renderSettings({ settings: { apiKey: "", model: "gemini-4-hydrogen" } });
+    expect(screen.getByRole("button", { name: "Remove API key" })).toBeDisabled();
+  });
+
+  it("clears local review history when Clear local history is clicked (#195)", () => {
+    addToLocalHistory({ type: "review", summary: "Confidential NDA" });
+    expect(getLocalHistory()).toHaveLength(1);
+
+    renderSettings();
+    fireEvent.click(screen.getByRole("button", { name: "Clear local history" }));
+
+    expect(getLocalHistory()).toEqual([]);
+    expect(screen.getByRole("status")).toHaveTextContent("Local history cleared.");
   });
 
   it.each([null, undefined])("shows paid account settings without an organisation (%s)", (org) => {

@@ -6,11 +6,13 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "nod
 import { join, dirname } from "node:path";
 import { spawnSync } from "node:child_process";
 import { apiFetch, ApiError, NetworkError, contractFetch } from "@/api/client";
-import { saveToken, getSavedToken } from "@/api/auth";
+import { saveToken, getSavedToken, clearToken } from "@/api/auth";
 
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
 });
 
 describe("apiFetch", () => {
@@ -207,6 +209,65 @@ describe("apiFetch", () => {
       expect((err as ApiError).status).toBe(200);
       expect((err as ApiError).message).not.toContain("Proxy error");
     }
+  });
+
+  it.each([
+    [
+      "ACCOUNT_SUSPENDED",
+      "account_suspended",
+      "Your Elefant account is currently suspended. Visit elefant.legal or contact support for help.",
+    ],
+    [
+      "ORG_SUSPENDED",
+      "org_suspended",
+      "Your Elefant account is currently suspended. Visit elefant.legal or contact support for help.",
+    ],
+    [
+      "MFA_REQUIRED",
+      "mfa_required",
+      "Two-factor authentication is required for your account. Complete setup at elefant.legal, then sign in again.",
+    ],
+    [
+      "TWO_FACTOR_REQUIRED",
+      "two_factor_required",
+      "Two-factor authentication is required for your account. Complete setup at elefant.legal, then sign in again.",
+    ],
+  ])("maps 403 %s (%s) to calm human-readable copy (#195)", async (code, reason, expectedMessage) => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          error: true,
+          statusCode: 403,
+          statusMessage: "Forbidden",
+          message: "Forbidden",
+          data: {
+            error: true,
+            upstream_status: 403,
+            code,
+            message: "raw_internal_forbidden",
+            detail: { reason },
+          },
+        }),
+        { status: 403 },
+      ),
+    );
+
+    await expect(apiFetch("/me", "valid-token")).rejects.toMatchObject({
+      status: 403,
+      message: expectedMessage,
+      reason,
+    });
+  });
+
+  it("uses calm human-readable copy for a bare 403 without a structured message", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(new Response("Forbidden", { status: 403 }));
+
+    await expect(apiFetch("/review", "valid-token")).rejects.toMatchObject({
+      status: 403,
+      message: "You don't have access to this action. Check your account at elefant.legal.",
+    });
   });
 });
 

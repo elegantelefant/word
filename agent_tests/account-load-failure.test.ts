@@ -6,7 +6,7 @@ import { renderHook, waitFor, act } from "@testing-library/react";
 import { useAuthProvider } from "@/hooks/useAuth";
 import { getMe } from "@/api/account";
 import { ApiError, NetworkError } from "@/api/client";
-import { getSavedToken, saveToken } from "@/api/auth";
+import { clearToken, getSavedToken, saveToken } from "@/api/auth";
 
 vi.mock("@/api/account", () => ({ getMe: vi.fn() }));
 
@@ -14,6 +14,8 @@ const ACCOUNT_LOAD_FAILED = "Couldn't load your Elefant account. Check your conn
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
   vi.mocked(getMe).mockReset();
 });
 

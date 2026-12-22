@@ -5,12 +5,14 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook, act, cleanup, screen, fireEvent } from "@testing-library/react";
 import { useJob } from "@/hooks/useJob";
 import { useAuthProvider } from "@/hooks/useAuth";
-import { saveToken, getSavedToken, setClickOnlySignIn } from "@/api/auth";
+import { saveToken, getSavedToken, clearToken, setClickOnlySignIn } from "@/api/auth";
 import { apiFetch } from "@/api/client";
 
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
 });
 
 describe("useJob", () => {
