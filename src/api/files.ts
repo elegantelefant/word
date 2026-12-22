@@ -1,11 +1,29 @@
 // ABOUTME: Elefant Files & Briefcases API client (list, versions, diff, presign upload/download, confirm).
 // ABOUTME: Uses existing allowlisted /api/v4/api/v1/files* & /briefcases routes; binary transfers go directly to signed GCS URLs.
 
-import { apiFetch, NetworkError } from "./client";
+import { API_URL, ApiError, apiFetch, NetworkError } from "./client";
 import { bytesToBase64 } from "@/lib/office-file";
+import { pollForResult } from "@/lib/polling";
+import type { JobCreated, ReviewIssue, ReviewResponse } from "@/types/api";
 
 export const DOCX_MIME_TYPE =
   "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+export const PDF_MIME_TYPE = "application/pdf";
+export const EML_MIME_TYPE = "message/rfc822";
+
+export function inferAttachmentContentType(filename: string, provided?: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith(".docx")) return DOCX_MIME_TYPE;
+  if (lower.endsWith(".pdf")) return PDF_MIME_TYPE;
+  if (lower.endsWith(".eml")) return EML_MIME_TYPE;
+  return provided?.trim() || "application/octet-stream";
+}
+
+export function isNoTextLayerError(err: unknown): boolean {
+  if (!(err instanceof ApiError)) return false;
+  if (err.reason === "no_text_layer") return true;
+  return err.status === 422 && /no[_\s-]?text[_\s-]?layer/i.test(err.message);
+}
 
 export interface ElefantFile {
   id: string;
@@ -262,6 +280,15 @@ export async function downloadBytesFromSignedUrl(
   return new Uint8Array(await res.arrayBuffer());
 }
 
+export interface UploadFileOptions {
+  filename: string;
+  bytes: Uint8Array;
+  contentType: string;
+  briefcaseId?: string;
+  versionOf?: string;
+  baseVersionId?: string;
+}
+
 export interface UploadDocxOptions {
   filename: string;
   bytes: Uint8Array;
@@ -271,17 +298,16 @@ export interface UploadDocxOptions {
   contentType?: string;
 }
 
-/** Orchestrates presign -> direct GCS PUT -> confirm for a Word .docx upload. */
-export async function uploadDocxFile(
-  options: UploadDocxOptions,
+/** Orchestrates presign -> direct GCS PUT (no Bearer token) -> confirm for any uploaded file (.docx, .pdf, .eml). */
+export async function uploadFileBytes(
+  options: UploadFileOptions,
   token: string,
   signal?: AbortSignal,
 ): Promise<{ fileId: string }> {
-  const contentType = options.contentType ?? DOCX_MIME_TYPE;
   const presigned = await presignFileUpload(
     {
       filename: options.filename,
-      contentType,
+      contentType: options.contentType,
       briefcaseId: options.briefcaseId,
       versionOf: options.versionOf,
       baseVersionId: options.baseVersionId,
@@ -290,13 +316,88 @@ export async function uploadDocxFile(
     signal,
   );
 
-  await uploadBytesToSignedUrl(presigned.uploadUrl, options.bytes, contentType, signal);
+  await uploadBytesToSignedUrl(presigned.uploadUrl, options.bytes, options.contentType, signal);
   await confirmFileUpload(presigned.fileId, token, {
     briefcaseId: options.briefcaseId,
     signal,
   });
 
   return { fileId: presigned.fileId };
+}
+
+/** Orchestrates presign -> direct GCS PUT -> confirm for a Word .docx upload. */
+export async function uploadDocxFile(
+  options: UploadDocxOptions,
+  token: string,
+  signal?: AbortSignal,
+): Promise<{ fileId: string }> {
+  return uploadFileBytes(
+    {
+      ...options,
+      contentType: options.contentType ?? DOCX_MIME_TYPE,
+    },
+    token,
+    signal,
+  );
+}
+
+async function cancelReviewJob(jobId: string, token: string): Promise<void> {
+  try {
+    await fetch(`${API_URL}/jobs/${jobId}/cancel`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+    });
+  } catch {
+    // Best-effort cancellation must never mask the caller's abort state.
+  }
+}
+
+/** Runs POST /review against an uploaded file ID and polls until completion. */
+export async function reviewUploadedFile(
+  fileId: string,
+  token: string,
+  options?: { instructions?: string; signal?: AbortSignal },
+): Promise<ReviewResponse> {
+  const signal = options?.signal;
+  const body: Record<string, unknown> = { fileIds: [fileId] };
+  if (options?.instructions) body.instructions = options.instructions;
+
+  const job = await apiFetch<JobCreated>("/review", token, {
+    method: "POST",
+    body,
+    signal,
+  });
+
+  let cancelSent = false;
+  const sendCancel = () => {
+    if (cancelSent) return;
+    cancelSent = true;
+    void cancelReviewJob(job.jobId, token);
+  };
+
+  if (signal?.aborted) {
+    sendCancel();
+    signal.throwIfAborted();
+  }
+  signal?.addEventListener("abort", sendCancel, { once: true });
+
+  try {
+    const result = signal
+      ? await pollForResult(job.jobId, token, undefined, undefined, signal)
+      : await pollForResult(job.jobId, token);
+    const payload = result.result;
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Invalid review job result");
+    }
+    const summary = typeof payload.summary === "string" ? payload.summary : "";
+    const issues = Array.isArray(payload.issues) ? (payload.issues as ReviewIssue[]) : [];
+    return { summary, issues };
+  } catch (err) {
+    if (signal?.aborted) sendCancel();
+    throw err;
+  } finally {
+    signal?.removeEventListener("abort", sendCancel);
+  }
 }
 
 /** Fetches a presigned download URL, downloads the file bytes, and returns base64 for Office.js. */
