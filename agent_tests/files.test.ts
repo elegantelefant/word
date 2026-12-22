@@ -4,6 +4,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   DOCX_MIME_TYPE,
+  EML_MIME_TYPE,
+  PDF_MIME_TYPE,
   confirmFileUpload,
   createBriefcase,
   downloadBytesFromSignedUrl,
@@ -12,13 +14,18 @@ import {
   getFileDiff,
   getFileDownloadUrl,
   getFilePreview,
+  inferAttachmentContentType,
+  isNoTextLayerError,
   listBriefcases,
   listFileVersions,
   listFiles,
   presignFileUpload,
+  reviewUploadedFile,
   uploadBytesToSignedUrl,
   uploadDocxFile,
+  uploadFileBytes,
 } from "@/api/files";
+import { ApiError } from "@/api/client";
 
 beforeEach(() => {
   vi.restoreAllMocks();
@@ -258,5 +265,75 @@ describe("files API", () => {
     const [gcsUrl, gcsInit] = fetchSpy.mock.calls[1]!;
     expect(gcsUrl).toBe("https://storage.googleapis.com/bucket/signed-get?sig=xyz");
     expect((gcsInit?.headers as Record<string, string> | undefined)?.Authorization).toBeUndefined();
+  });
+
+  it("infers MIME types for .docx, .pdf, .eml, and fallback files", () => {
+    expect(inferAttachmentContentType("Agreement.DOCX")).toBe(DOCX_MIME_TYPE);
+    expect(inferAttachmentContentType("Brief.pdf")).toBe(PDF_MIME_TYPE);
+    expect(inferAttachmentContentType("Thread.eml")).toBe(EML_MIME_TYPE);
+    expect(inferAttachmentContentType("notes.txt", "text/plain")).toBe("text/plain");
+    expect(inferAttachmentContentType("blob.bin")).toBe("application/octet-stream");
+  });
+
+  it("uploads .eml and .pdf files via uploadFileBytes with briefcaseId and without leaking Bearer to GCS", async () => {
+    const emlBytes = new TextEncoder().encode("Subject: NDA\r\n\r\nPlease sign.");
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ fileId: "01JEML", uploadUrl: "https://storage.googleapis.com/b/eml" })),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ok: true })));
+
+    const res = await uploadFileBytes(
+      { filename: "NDA.eml", bytes: emlBytes, contentType: EML_MIME_TYPE, briefcaseId: "bc-9" },
+      "tok-secret",
+    );
+    expect(res).toEqual({ fileId: "01JEML" });
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({
+      filename: "NDA.eml",
+      contentType: EML_MIME_TYPE,
+      briefcaseId: "bc-9",
+    });
+    const gcsHeaders = (fetchSpy.mock.calls[1]?.[1]?.headers ?? {}) as Record<string, string>;
+    expect(gcsHeaders["Content-Type"]).toBe(EML_MIME_TYPE);
+    expect(gcsHeaders.Authorization).toBeUndefined();
+    expect(JSON.parse(String(fetchSpy.mock.calls[2]?.[1]?.body))).toEqual({
+      fileId: "01JEML",
+      briefcaseId: "bc-9",
+    });
+  });
+
+  it("classifies 422 no_text_layer errors accurately", () => {
+    expect(isNoTextLayerError(new ApiError(422, "Scan has no text", "no_text_layer"))).toBe(true);
+    expect(isNoTextLayerError(new ApiError(422, "PDF has no_text_layer"))).toBe(true);
+    expect(isNoTextLayerError(new ApiError(422, "Other validation error", "invalid_file"))).toBe(false);
+    expect(isNoTextLayerError(new Error("no_text_layer"))).toBe(false);
+  });
+
+  it("reviews an uploaded file via POST /review with fileIds", async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "rev-1", pollUrl: "/jobs/rev-1", status: "queued" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "rev-1", type: "review", status: "completed", createdAt: "2026-12-22" })))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: "rev-1",
+            status: "completed",
+            result: {
+              jobType: "review",
+              summary: "Indemnity cap is uncapped.",
+              issues: [{ category: "liability", severity: "high", description: "No cap on indemnity." }],
+            },
+          }),
+        ),
+      );
+
+    const review = await reviewUploadedFile("01JPDF", "tok-1");
+    expect(review.summary).toBe("Indemnity cap is uncapped.");
+    expect(review.issues).toHaveLength(1);
+    expect(fetchSpy.mock.calls[0]?.[0]).toMatch(/\/api\/v4\/api\/v1\/review$/);
+    expect(JSON.parse(String(fetchSpy.mock.calls[0]?.[1]?.body))).toEqual({ fileIds: ["01JPDF"] });
   });
 });

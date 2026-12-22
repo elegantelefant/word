@@ -7,10 +7,12 @@ import { act, render, screen, fireEvent, within, waitFor } from "@testing-librar
 import { DraftClause } from "@/components/DraftClause";
 import { MailPanel } from "@/components/panels/MailPanel";
 import { OutlookApp } from "@/OutlookApp";
+import { SendNoticeProvider } from "@/components/SendNotice";
 import { AuthContext, AUTH_INITIAL, type AuthContextValue } from "@/store/auth";
 import { SettingsContext, type Settings } from "@/store/settings";
 import { HostContext } from "@/store/host";
-import { MAIL_HOST } from "@/lib/mailbox";
+import { MAIL_HOST, MAX_ATTACHMENT_BYTES } from "@/lib/mailbox";
+import { MAX_REPLY_HTML_BYTES } from "@/lib/reply-html";
 import { runReply, runReview } from "@/lib/agent";
 import type { MeResponse } from "@/types/api";
 import { stubMailbox } from "./mailbox-stub";
@@ -187,6 +189,7 @@ describe("Outlook pane while writing", () => {
     const body = sentBody(0);
     expect(body.supplementContext).toBe(THREAD);
     expect(body.prompt).toMatch(/reply to this email thread.*agree$/s);
+    expect(body.ephemeral).toBe(true);
   });
 
   it("tells a plan without drafting, quietly", () => {
@@ -412,5 +415,303 @@ describe("OutlookApp", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => expect(screen.getByText("API Key (BYOK)")).toBeInTheDocument());
+  });
+});
+
+describe("Outlook Phase-2 W3: Attachments Review/Citations, Save .eml & Ephemeral Draft Reply (#168)", () => {
+  function attachSampleFiles(
+    attachments: Array<Record<string, unknown>>,
+    getContent?: (id: string, done: (r: unknown) => void) => void,
+  ) {
+    Object.assign(Office.context.mailbox.item, {
+      attachments,
+      ...(getContent ? { getAttachmentContentAsync: vi.fn(getContent) } : {}),
+    });
+  }
+
+  function renderWithSendNotice({ signedIn = true, user = PRO_ME }: { signedIn?: boolean; user?: MeResponse } = {}) {
+    const auth: AuthContextValue = signedIn
+      ? { ...AUTH_INITIAL, token: "tok", tier: "paid", user, login: async () => {}, logout: () => {} }
+      : { ...AUTH_INITIAL, login: async () => {}, logout: () => {} };
+    const settings: Settings = { apiKey: "", model: "gemini-3.8-flash" };
+    return render(
+      <SettingsContext value={{ settings, updateSettings: () => {} }}>
+        <AuthContext value={auth}>
+          <HostContext value={MAIL_HOST}>
+            <SendNoticeProvider>
+              <MailPanel />
+            </SendNoticeProvider>
+          </HostContext>
+        </AuthContext>
+      </SettingsContext>,
+    );
+  }
+
+  it("reviews a .docx attachment via upload + POST /review (fileIds) after SendNotice consent and shows AiDisclaimer", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    attachSampleFiles(
+      [
+        { id: "a1", name: "NDA.docx", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 2048, isInline: false, attachmentType: "file" },
+        { id: "sig", name: "logo.png", contentType: "image/png", size: 512, isInline: true, attachmentType: "file" },
+        { id: "big", name: "Bundle.pdf", contentType: "application/pdf", size: MAX_ATTACHMENT_BYTES + 1, isInline: false, attachmentType: "file" },
+        { id: "xls", name: "Budget.xlsx", contentType: "application/vnd.ms-excel", size: 1024, isInline: false, attachmentType: "file" },
+      ],
+      (_id, done) => done({ status: "succeeded", value: { format: "base64", content: btoa("PK\x03\x04docx") } }),
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ fileId: "01JDOCX", uploadUrl: "https://storage.googleapis.com/b/docx" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ jobId: "rev-att", pollUrl: "/jobs/rev-att", status: "queued" }))
+      .mockResolvedValueOnce(json({ id: "rev-att", type: "review", status: "completed", createdAt: "2026-12-22" }))
+      .mockResolvedValueOnce(
+        json({
+          id: "rev-att",
+          status: "completed",
+          result: {
+            jobType: "review",
+            summary: "Clause 7 creates unlimited liability.",
+            issues: [{ category: "liability", severity: "high", description: "Uncapped indemnity." }],
+          },
+        }),
+      );
+
+    renderWithSendNotice({ signedIn: true });
+
+    // Inline attachment is hidden; >25 MB and unsupported files are noted clearly.
+    expect(screen.queryByText("logo.png")).toBeNull();
+    expect(screen.getByText("NDA.docx")).toBeInTheDocument();
+    expect(screen.getByText("Over 25 MB limit.")).toBeInTheDocument();
+    expect(screen.getByText("Only .docx and .pdf attachments can be analysed.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Review NDA.docx" }));
+    // Must wait for Elefant SendNotice consent before any network call.
+    expect(await screen.findByRole("dialog", { name: "Where your text goes" })).toBeInTheDocument();
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText("Clause 7 creates unlimited liability.")).toBeInTheDocument();
+    expect(screen.getByText("Uncapped indemnity.")).toBeInTheDocument();
+    expect(screen.getByText(/This review is generated by AI and can be wrong/)).toBeInTheDocument();
+
+    // Verify GCS PUT did not leak Bearer token and POST /review used fileIds.
+    const gcsHeaders = (fetchSpy.mock.calls[1]?.[1]?.headers ?? {}) as Record<string, string>;
+    expect(gcsHeaders.Authorization).toBeUndefined();
+    expect(JSON.parse(String(fetchSpy.mock.calls[3]?.[1]?.body))).toEqual({ fileIds: ["01JDOCX"] });
+  });
+
+  it("checks citations in a .pdf attachment via /files/{id}/preview -> /citations/check and handles 422 no_text_layer", async () => {
+    localStorage.setItem("elefant_send_ack_elefant", "1");
+    stubMailbox({ mode: "read", body: THREAD });
+    attachSampleFiles(
+      [
+        { id: "pdf1", name: "Submissions.pdf", contentType: "application/pdf", size: 4096, isInline: false, attachmentType: "file" },
+        { id: "scan1", name: "Scan.pdf", contentType: "application/pdf", size: 4096, isInline: false, attachmentType: "file" },
+      ],
+      (_id, done) => done({ status: "succeeded", value: { format: "base64", content: btoa("%PDF-1.7") } }),
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      // 1) Submissions.pdf upload + preview + citation check
+      .mockResolvedValueOnce(json({ fileId: "01JPDF1", uploadUrl: "https://storage.googleapis.com/b/pdf1" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ id: "01JPDF1", filename: "Submissions.pdf", text: "See [2020] SGCA 1." }))
+      .mockResolvedValueOnce(json({ jobId: "cit-att", pollUrl: "/jobs/cit-att", status: "queued" }))
+      .mockResolvedValueOnce(json({ id: "cit-att", type: "citation_check", status: "completed", createdAt: "2026-12-22" }))
+      .mockResolvedValueOnce(
+        json({
+          id: "cit-att",
+          status: "completed",
+          result: {
+            jobType: "citation_check",
+            total: 2,
+            results: [
+              { citation: "[2020] SGCA 1", status: "verified", sourceUrl: "https://elefant.legal/c/1" },
+              { citation: "[2099] SGCA 99", status: "hallucinated", sourceUrl: "javascript:alert(1)" },
+            ],
+          },
+        }),
+      )
+      // 2) Scan.pdf upload + 422 no_text_layer preview
+      .mockResolvedValueOnce(json({ fileId: "01JSCAN", uploadUrl: "https://storage.googleapis.com/b/scan" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(
+        json({ error: true, data: { message: "No text layer", detail: { reason: "no_text_layer" } } }, 422),
+      );
+
+    renderPanel({ signedIn: true });
+
+    fireEvent.click(screen.getByRole("button", { name: "Check citations in Submissions.pdf" }));
+    expect(await screen.findByText("[2020] SGCA 1")).toBeInTheDocument();
+    expect(screen.getByText("Found")).toBeInTheDocument();
+    expect(screen.getByText("Not found in the corpus")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Source for [2020] SGCA 1" })).toHaveAttribute(
+      "href",
+      "https://elefant.legal/c/1",
+    );
+    expect(screen.queryByRole("link", { name: "Source for [2099] SGCA 99" })).toBeNull();
+    expect(screen.getByText(/This citation check is generated by AI and can be wrong/)).toBeInTheDocument();
+
+    // Now test 422 no_text_layer on scanned PDF
+    fireEvent.click(screen.getByRole("button", { name: "Check citations in Scan.pdf" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Scan\.pdf appears to be a scanned PDF with no selectable text layer/,
+    );
+    // Should stop at preview 422 and never call /citations/check for Scan.pdf
+    expect(fetchSpy).toHaveBeenCalledTimes(11);
+  });
+
+  it("handles runtime AttachmentContentFormat.Url cloud links without calling fetch()", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    attachSampleFiles(
+      [{ id: "c1", name: "CloudContract.docx", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 2048, isInline: false, attachmentType: "file" }],
+      (_id, done) => done({ status: "succeeded", value: { format: "url", content: "https://contoso.sharepoint.com/CloudContract.docx" } }),
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    renderPanel({ signedIn: true });
+    fireEvent.click(screen.getByRole("button", { name: "Review CloudContract.docx" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/OneDrive\/SharePoint link/);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it("saves CRLF-safe .eml + selected attachments to an owned briefcase with shared-mailbox warning and SendNotice consent", async () => {
+    stubMailbox({ mode: "read", body: "Please execute the attached NDA." });
+    Object.assign(Office.context.mailbox.item, {
+      subject: "NDA\r\nBcc: attacker@evil.com",
+      from: { displayName: "Acme", emailAddress: "acme@example.com" },
+      to: [{ emailAddress: "counsel@example.com" }],
+      dateTimeCreated: new Date("2026-12-22T10:00:00Z"),
+      getSharedPropertiesAsync: (done: (r: unknown) => void) =>
+        done({ status: "succeeded", value: { owner: "shared-deals@firm.com" } }),
+    });
+    attachSampleFiles(
+      [
+        { id: "a1", name: "NDA.docx", contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", size: 1024, isInline: false, attachmentType: "file" },
+        { id: "a2", name: "Link.pdf", contentType: "application/pdf", size: 1024, isInline: false, attachmentType: "cloud" },
+      ],
+      (_id, done) => done({ status: "succeeded", value: { format: "base64", content: btoa("DOCX-DATA") } }),
+    );
+
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      // 1) GET /briefcases when expanded
+      .mockResolvedValueOnce(json({ briefcases: [{ id: "bc-owned", name: "Acme Acquisition" }] }))
+      // 2) .eml presign -> GCS PUT -> confirm
+      .mockResolvedValueOnce(json({ fileId: "01JEML", uploadUrl: "https://storage.googleapis.com/b/eml" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      // 3) attachment presign -> GCS PUT -> confirm
+      .mockResolvedValueOnce(json({ fileId: "01JATT", uploadUrl: "https://storage.googleapis.com/b/att" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }));
+
+    renderWithSendNotice({ signedIn: true });
+    // Must not fetch briefcases eagerly on mount.
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save email to briefcase" }));
+    expect(await screen.findByRole("combobox", { name: "Briefcase" })).toHaveValue("bc-owned");
+    expect(screen.getByRole("note")).toHaveTextContent(/shared mailbox \(shared-deals@firm\.com\)/);
+
+    // Cloud link checkbox is disabled; NDA.docx is checked by default.
+    expect(screen.getByRole("checkbox", { name: /Link\.pdf/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /NDA\.docx/ })).toBeChecked();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to briefcase" }));
+    expect(await screen.findByRole("dialog", { name: "Where your text goes" })).toBeInTheDocument();
+    // Only GET /briefcases has run so far.
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(await screen.findByText(/Saved .*\.eml and 1 attachment to Acme Acquisition\./)).toBeInTheDocument();
+
+    // Verify .eml payload had CRLF stripped from headers and carried owned briefcaseId.
+    const emlPresign = JSON.parse(String(fetchSpy.mock.calls[1]?.[1]?.body));
+    expect(emlPresign.contentType).toBe("message/rfc822");
+    expect(emlPresign.briefcaseId).toBe("bc-owned");
+    const emlPutBody = new TextDecoder().decode(fetchSpy.mock.calls[2]?.[1]?.body as Uint8Array);
+    expect(emlPutBody.split("\r\n\r\n")[0]).not.toMatch(/\r\nBcc:/i);
+    expect((fetchSpy.mock.calls[2]?.[1]?.headers as Record<string, string>).Authorization).toBeUndefined();
+    const attPresign = JSON.parse(String(fetchSpy.mock.calls[4]?.[1]?.body));
+    expect(attPresign).toMatchObject({ filename: "NDA.docx", briefcaseId: "bc-owned" });
+  });
+
+  it("drafts a Read-mode ephemeral reply (ephemeral: true) and opens displayReplyForm with sanitized HTML", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn();
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+    jobFlow({ jobType: "draft", draft: "Agreed, **Thursday** works.\n<script>alert(1)</script>" });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "accept Thursday" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    expect(await screen.findByText("Opened reply draft in Outlook.")).toBeInTheDocument();
+    expect(screen.getByText(/This reply is generated by AI and can be wrong/)).toBeInTheDocument();
+    expect(sentBody(0)).toMatchObject({
+      ephemeral: true,
+      supplementContext: THREAD,
+    });
+    expect(displayReplyForm).toHaveBeenCalledTimes(1);
+    const htmlBody = displayReplyForm.mock.calls[0]?.[0]?.htmlBody as string;
+    expect(htmlBody).toContain("<strong>Thursday</strong>");
+    expect(htmlBody).not.toContain("<script>");
+  });
+
+  it("falls back to Copy reply when Read-mode reply exceeds 30,000 UTF-8 bytes without calling displayReplyForm", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn();
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+
+    const longReply = "a".repeat(MAX_REPLY_HTML_BYTES + 100);
+    jobFlow({ jobType: "draft", draft: longReply });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "write detailed memo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    expect(await screen.findByText(/over Outlook's size limit.*Copied the reply/)).toBeInTheDocument();
+    expect(displayReplyForm).not.toHaveBeenCalled();
+    expect(writeText).toHaveBeenCalledWith(longReply);
+    expect(screen.getByRole("button", { name: "Copy reply" })).toBeInTheDocument();
+  });
+
+  it("aborts in-flight Read-mode ephemeral reply on ItemChanged and never opens reply form for stale item", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn();
+    const addHandlerAsync = vi.fn();
+    const removeHandlerAsync = vi.fn();
+    Object.assign(Office, { EventType: { ItemChanged: "olkItemChanged" } });
+    Object.assign(Office.context.mailbox, { addHandlerAsync, removeHandlerAsync });
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+
+    let capturedSignal: AbortSignal | undefined;
+    vi.spyOn(globalThis, "fetch").mockImplementationOnce((_url, init) => {
+      capturedSignal = init?.signal ?? undefined;
+      return new Promise(() => {});
+    });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "confirm Friday" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    await waitFor(() => expect(capturedSignal).toBeDefined());
+
+    // Switch to another item while draft request is in flight.
+    act(() => addHandlerAsync.mock.calls[0][1]());
+    expect(capturedSignal!.aborted).toBe(true);
+    expect(displayReplyForm).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Draft a reply")).toHaveValue("");
   });
 });

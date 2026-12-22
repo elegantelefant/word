@@ -28,7 +28,8 @@ vi.mock("@/lib/office", () => ({
   insertText: vi.fn(),
 }));
 
-vi.mock("@/lib/mailbox", () => ({
+vi.mock("@/lib/mailbox", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/mailbox")>(),
   isMailboxReady: () => true,
   isComposing: () => false,
   onItemChanged: () => () => {},
