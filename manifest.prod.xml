@@ -18,6 +18,9 @@
 
   <AppDomains>
     <AppDomain>https://elefant.legal</AppDomain>
+    <AppDomain>https://accounts.google.com</AppDomain>
+    <AppDomain>https://login.microsoftonline.com</AppDomain>
+    <AppDomain>https://login.live.com</AppDomain>
   </AppDomains>
 
   <Hosts>

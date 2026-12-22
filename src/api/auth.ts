@@ -12,20 +12,35 @@ export { getSavedToken, saveToken, clearToken, invalidateAuth, onAuthExpired } f
 const DIALOG_START_PATH = "/sign-in.html";
 
 /** The shared hook owns this banner's lifetime in Word, Outlook and Teams. */
-export function showReauthPrompt(signIn: () => Promise<void>, expired: boolean): () => void {
+export function showReauthPrompt(
+  signIn: () => Promise<void>,
+  expired: boolean,
+  onDismiss?: () => void,
+): () => void {
   const banner = document.createElement("div");
   banner.setAttribute("role", "status");
   banner.className = "fixed inset-x-0 top-0 z-50 flex flex-wrap items-center gap-2 border-b border-border bg-card p-3 text-xs text-foreground shadow-sm";
   const message = document.createElement("span");
   message.className = "flex-1";
   message.textContent = expired
-    ? "Your Elefant session has expired. Sign in again to continue."
+    ? "Your Elefant session has expired. Sign in again to continue. Or dismiss to use your own Gemini key."
     : "Your Elefant session is ending. Sign in again to keep using your account.";
   const button = document.createElement("button");
   button.type = "button";
   button.textContent = "Sign in again";
-  button.className = "rounded-md bg-primary px-3 py-2 text-xs font-medium text-primary-foreground hover:bg-primary/90 disabled:opacity-50";
+  button.className = "rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50";
+  const dismissButton = document.createElement("button");
+  dismissButton.type = "button";
+  dismissButton.textContent = "Dismiss";
+  dismissButton.className = "rounded-md border border-border bg-card px-2.5 py-2 text-xs font-medium text-foreground hover:bg-muted";
   let active = true;
+  const cleanup = () => {
+    if (!active) return;
+    active = false;
+    button.onclick = null;
+    dismissButton.onclick = null;
+    banner.remove();
+  };
   button.onclick = () => {
     button.disabled = true;
     // Invoke immediately in the click handler so host popup permissions keep the user gesture.
@@ -35,13 +50,13 @@ export function showReauthPrompt(signIn: () => Promise<void>, expired: boolean):
       if (active) button.disabled = false;
     });
   };
-  banner.append(message, button);
-  document.body.append(banner);
-  return () => {
-    active = false;
-    button.onclick = null;
-    banner.remove();
+  dismissButton.onclick = () => {
+    cleanup();
+    onDismiss?.();
   };
+  banner.append(message, button, dismissButton);
+  document.body.append(banner);
+  return cleanup;
 }
 
 /** Reads the JWT expiry as epoch milliseconds; this does not verify its signature. */

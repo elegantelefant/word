@@ -46,13 +46,20 @@ export function LandingPage() {
 
       <div className="mt-4 text-center text-xs text-muted-foreground">
         Using desktop Word instead? Follow the steps for{" "}
-        <a href="https://github.com/elegantelefant/word#macos-desktop" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
+        <a href="https://elefant.legal/integrations/word" target="_blank" rel="noopener noreferrer" className="text-link underline underline-offset-4 hover:text-link/80">
           macOS
           <span className="sr-only"> (opens in a new tab)</span>
         </a>
         , or download the installer for{" "}
         <a href="/install-windows.bat" download className="text-link underline underline-offset-4 hover:text-link/80">
           Windows
+        </a>
+        .
+      </div>
+      <div className="mt-2 text-center text-xs text-muted-foreground">
+        Using Outlook?{" "}
+        <a href="/manifest-outlook-download.xml" download className="text-link underline underline-offset-4 hover:text-link/80">
+          Download manifest-outlook.xml
         </a>
         .
       </div>

@@ -13,9 +13,10 @@ Elefant helps legal professionals review documents, identify risks, explore clau
 - Review selected text or an entire Word document.
 - Identify drafting, liability, confidentiality, and termination risks.
 - Receive structured summaries and suggested wording.
-- Insert suggested changes into the document.
+- Apply suggested changes as margin comments, tracked changes, or direct insertions.
+- Check legal citations with an Elefant account.
 - Search and browse clause databases with Elefant Pro.
-- Access legal requests, full analysis, and review history.
+- Access legal requests and review history.
 - Use your own Gemini API key, or sign in with an Elefant account.
 
 ## Free BYOK and Elefant Pro
@@ -23,11 +24,12 @@ Elefant helps legal professionals review documents, identify risks, explore clau
 | Feature | Free BYOK | Elefant Pro |
 |---|---:|---:|
 | Document review | Yes | Yes |
+| Margin comments & tracked changes | Yes | Yes |
 | Review service | Google Gemini | Elefant service |
 | Access | Your Gemini API key | Elefant account |
+| Citation checking | — | Yes |
 | Clause database | — | Yes |
 | Mammoth legal requests | — | Yes |
-| Full analysis | — | Yes |
 | History | Local review history | Elefant account job history |
 
 Sign in to Elefant from Settings to use the Pro features.
@@ -101,7 +103,7 @@ Already added the Elefant tab from an earlier package? Remove it first (Apps →
 
 ## Versions
 
-The version is shown at the bottom of the task pane, for example v0.1.0. Please quote it in bug reports. Each manifest file has its own version number, which changes only when that manifest changes.
+The version is shown at the bottom of the task pane, for example v1.0.2. Please quote it in bug reports. Each manifest file has its own version number, which changes only when that manifest changes.
 
 ## Privacy and data handling
 

@@ -22,7 +22,7 @@ const LIGHT: Record<string, string> = {
   "--accent-foreground": "#E9FBFF",
   "--destructive": "#984637",
   "--destructive-foreground": "#FDF8F8",
-  "--warning": "#B45309",
+  "--warning": "#92400E",
   "--success": "#1F7656",
   "--info": "#236A8E",
   "--border": "#B7D1D9",
@@ -39,7 +39,7 @@ const DARK: Record<string, string> = {
   "--card-foreground": "#E3F3F8",
   "--primary": "#030213",
   "--primary-foreground": "#F7FBFC",
-  "--link": "#7E82C4",
+  "--link": "#A3A8E8",
   "--muted": "#132630",
   "--muted-foreground": "#BBD8E2",
   "--accent": "#49C2E2",
@@ -49,9 +49,9 @@ const DARK: Record<string, string> = {
   "--warning": "#FBBF24",
   "--success": "#7CC4A0",
   "--info": "#6FB0DC",
-  "--border": "rgba(227, 243, 248, 0.1)",
+  "--border": "#123545",
   "--input": "#1B4151",
-  "--ring": "#7E82C4",
+  "--ring": "#A3A8E8",
 };
 
 // elefant_monorepo frontend/apps/nuxt/app/assets/css/theme.css:41-44 and :61
@@ -135,7 +135,7 @@ describe("the pane uses the tokens", () => {
   // --primary is near-black in both themes, so in dark the fill flips as the web app's button does (ui/button/index.ts:14).
   it("every primary button flips its fill in dark", () => {
     const fixed = sources.flatMap(({ f, text }) =>
-      [...text.matchAll(/className="([^"]*\bbg-primary\b[^"]*)"/g)]
+      [...text.matchAll(/className\s*=\s*"([^"]*\bbg-primary\b[^"]*)"/g)]
         .filter(([, cls]) => !/\bdark:bg-primary-foreground\b/.test(cls) || !/\bdark:text-primary\b/.test(cls))
         .map(() => f));
     expect(fixed).toEqual([]);

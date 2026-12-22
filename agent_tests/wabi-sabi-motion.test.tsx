@@ -55,9 +55,10 @@ describe("breath motion", () => {
     expect(tokens).not.toContain("prefers-color-scheme");
   });
 
-  it("breathes gently with the shared duration and easing", () => {
+  it("breathes gently with the shared duration and easing, and slows at night via CSS attribute", () => {
     expect(css).toMatch(/@keyframes breath\s*\{\s*0%, 100%\s*\{\s*opacity: 0\.55;\s*transform: scale\(0\.92\);\s*\}\s*50%\s*\{\s*opacity: 1;\s*transform: scale\(1\);\s*\}/);
     expect(css).toMatch(/\.animate-breath\s*\{\s*animation: breath var\(--duration-breath\) var\(--ease-breath\) infinite;/);
+    expect(css).toMatch(/\[data-cadence="night"\]\s*\{\s*--duration-breath: 5000ms;\s*\}/);
   });
 
   it("keeps a visible still frame when reduced motion is requested", () => {
@@ -72,7 +73,7 @@ describe("breath motion", () => {
     expect(breathDuration(new Date(2026, 11, 11, hour, minute))).toBe(duration);
   });
 
-  it("renders a decorative token-coloured mark and animates only while pending", () => {
+  it("renders a decorative token-coloured mark without inline styles and animates only while pending", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date(2026, 11, 11, 12));
     const { container, rerender } = render(<BreathMark pending size="sm" />);
@@ -80,12 +81,14 @@ describe("breath motion", () => {
     expect(mark).toHaveAttribute("aria-hidden", "true");
     expect(mark).toBeEmptyDOMElement();
     expect(mark).toHaveClass("animate-breath", "bg-accent", "h-1.5", "w-1.5");
-    expect((mark as HTMLElement).style.getPropertyValue("--duration-breath")).toBe("4000ms");
+    expect(mark).not.toHaveAttribute("data-cadence");
+    expect(mark).not.toHaveAttribute("style");
     expect(mark).not.toHaveAttribute("role");
 
     vi.setSystemTime(new Date(2026, 11, 11, 22));
     rerender(<BreathMark pending size="sm" />);
-    expect((mark as HTMLElement).style.getPropertyValue("--duration-breath")).toBe("5000ms");
+    expect(mark).toHaveAttribute("data-cadence", "night");
+    expect(mark).not.toHaveAttribute("style");
     rerender(<BreathMark />);
     expect(mark).not.toHaveClass("animate-breath");
     expect(mark).toHaveClass("h-2", "w-2");
