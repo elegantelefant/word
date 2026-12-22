@@ -1,19 +1,8 @@
 // ABOUTME: Tests that a free-tier Gemini request ends: a deadline, a cancel, one retry on 503, then the other listed models.
-// ABOUTME: Real ADK agent, runner and Gemini client; only the network (fetch) is replaced.
+// ABOUTME: Exercises the real Gemini REST client in src/lib/agent.ts with only fetch replaced.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GEMINI_MODELS } from "@/lib/models";
-
-// The web build of llm_agent.js does not parse in Node ('super' in an async generator);
-// the esm build is the same unmodified ADK code (see review-error-messages.test.ts).
-vi.mock("@google/adk", async () => ({
-  // @ts-expect-error — deep import from the esm build, no type declarations
-  LlmAgent: (await import("../node_modules/@google/adk/dist/esm/agents/llm_agent.js")).LlmAgent,
-  // @ts-expect-error
-  InMemoryRunner: (await import("../node_modules/@google/adk/dist/esm/runner/in_memory_runner.js")).InMemoryRunner,
-  // @ts-expect-error
-  Gemini: (await import("../node_modules/@google/adk/dist/esm/models/google_llm.js")).Gemini,
-}));
 
 const [HYDROGEN, FLASH, FLASH_LITE] = GEMINI_MODELS.map((model) => model.id);
 const REVIEW = { summary: "Delivery is unconditional.", issues: [] };
