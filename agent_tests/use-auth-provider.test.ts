@@ -6,9 +6,21 @@ import { renderHook, act, cleanup, screen, fireEvent } from "@testing-library/re
 import { useAuthProvider } from "@/hooks/useAuth";
 import { getMe } from "@/api/account";
 import { getSavedToken, clearToken, openLoginDialog } from "@/api/auth";
+import { clearApiKey } from "@/store/settings";
+import { clearLocalHistory } from "@/lib/history";
 
 vi.mock("@/api/account", () => ({
   getMe: vi.fn(),
+}));
+
+vi.mock("@/store/settings", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/store/settings")>(),
+  clearApiKey: vi.fn(),
+}));
+
+vi.mock("@/lib/history", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/history")>(),
+  clearLocalHistory: vi.fn(),
 }));
 
 vi.mock("@/api/auth", async (importOriginal) => ({
@@ -159,7 +171,7 @@ describe("useAuthProvider", () => {
     expect(result.current.token).toBe("dialog-tok");
   });
 
-  it("logout clears token and resets state", async () => {
+  it("logout clears token, BYOK apiKey, and local history and resets state (#195)", async () => {
     const { getMe } = await import("@/api/account");
     const { clearToken } = await import("@/api/auth");
     vi.mocked(getMe).mockResolvedValue(PAID_ME);
@@ -177,12 +189,14 @@ describe("useAuthProvider", () => {
     });
 
     expect(clearToken).toHaveBeenCalled();
+    expect(clearApiKey).toHaveBeenCalled();
+    expect(clearLocalHistory).toHaveBeenCalled();
     expect(result.current.token).toBeNull();
     expect(result.current.user).toBeNull();
     expect(result.current.tier).toBe("free");
   });
 
-  it("clears token when getMe answers 401", async () => {
+  it("clears token when getMe answers 401 without wiping BYOK key or local history", async () => {
     const { getMe } = await import("@/api/account");
     const { ApiError } = await import("@/api/client");
     const { clearToken, getSavedToken } = await import("@/api/auth");
@@ -196,8 +210,29 @@ describe("useAuthProvider", () => {
     });
 
     expect(clearToken).toHaveBeenCalled();
+    expect(clearApiKey).not.toHaveBeenCalled();
+    expect(clearLocalHistory).not.toHaveBeenCalled();
     expect(result.current.token).toBeNull();
     expect(result.current.user).toBeNull();
+  });
+
+  it.each([
+    ["account_suspended", "Your Elefant account is currently suspended. Visit elefant.legal or contact support for help."],
+    ["mfa_required", "Two-factor authentication is required for your account. Complete setup at elefant.legal, then sign in again."],
+  ])("surfaces calm 403 %s message from /me instead of generic network error (#195)", async (reason, message) => {
+    const { getMe } = await import("@/api/account");
+    const { ApiError } = await import("@/api/client");
+    const { getSavedToken } = await import("@/api/auth");
+    vi.mocked(getSavedToken).mockReturnValue("saved-tok");
+    vi.mocked(getMe).mockRejectedValue(new ApiError(403, message, reason));
+
+    const { result } = renderHook(() => useAuthProvider());
+
+    await vi.waitFor(() => {
+      expect(result.current.loading).toBe(false);
+    });
+
+    expect(result.current.error).toBe(message);
   });
 });
 

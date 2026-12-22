@@ -9,6 +9,8 @@ import { getSavedToken, saveToken, clearToken, openLoginDialog, tokenExpiresAt, 
 
 beforeEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
 });
 
 afterEach(() => {
@@ -61,9 +63,27 @@ describe("auth token persistence", () => {
     expect(getSavedToken()).toBeNull();
   });
 
-  it("saves and retrieves token", () => {
+  it("saves and retrieves token in sessionStorage without writing to localStorage", () => {
     saveToken("jwt-test-123");
     expect(getSavedToken()).toBe("jwt-test-123");
+    expect(sessionStorage.getItem("elefant_token")).toBe("jwt-test-123");
+    expect(localStorage.getItem("elefant_token")).toBeNull();
+  });
+
+  it("scrubs legacy elefant_token from localStorage on load, save, and clear", () => {
+    localStorage.setItem("elefant_token", "legacy-disk-token");
+    expect(getSavedToken()).toBeNull();
+    expect(localStorage.getItem("elefant_token")).toBeNull();
+
+    localStorage.setItem("elefant_token", "legacy-disk-token");
+    saveToken("session-token");
+    expect(localStorage.getItem("elefant_token")).toBeNull();
+    expect(sessionStorage.getItem("elefant_token")).toBe("session-token");
+
+    localStorage.setItem("elefant_token", "legacy-disk-token");
+    clearToken();
+    expect(localStorage.getItem("elefant_token")).toBeNull();
+    expect(sessionStorage.getItem("elefant_token")).toBeNull();
   });
 
   it("clears saved token", () => {
@@ -160,6 +180,8 @@ describe("sign-in dialog", () => {
     expect(createHash("sha256").update(verifier).digest("base64url")).toBe(challenge);
     expect(url.href).not.toContain(verifier);
     expect(localWrite.mock.calls).toEqual([["elefant_token", "jwt-1"]]);
+    expect(sessionStorage.getItem("elefant_token")).toBe("jwt-1");
+    expect(localStorage.getItem("elefant_token")).toBeNull();
     expect(getSavedToken()).toBe("jwt-1");
     expect(handlers.open).toBe(false);
   });

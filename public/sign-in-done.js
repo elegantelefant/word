@@ -22,9 +22,22 @@
       clearTimeout(stuck);
       const code = params.get("code");
       const error = params.get("error");
-      Office.context.ui.messageParent(JSON.stringify(
+      const payload = JSON.stringify(
         error ? { error } : code ? { code } : { error: "code_unavailable" },
-      ));
+      );
+      const isSetSupported = Office.context?.requirements?.isSetSupported;
+      const supportsTargetOrigin = typeof isSetSupported === "function"
+        ? isSetSupported.call(Office.context.requirements, "DialogOrigin", "1.1")
+        : true;
+      if (supportsTargetOrigin) {
+        try {
+          Office.context.ui.messageParent(payload, { targetOrigin: location.origin });
+          return;
+        } catch {
+          // Older Office hosts without DialogOrigin 1.1 may reject the options argument.
+        }
+      }
+      Office.context.ui.messageParent(payload);
     });
   }
 }

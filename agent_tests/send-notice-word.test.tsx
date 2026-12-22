@@ -8,6 +8,7 @@ import { App } from "@/App";
 import { FullAnalysisPanel } from "@/components/panels/FullAnalysisPanel";
 import { SendNoticeProvider } from "@/components/SendNotice";
 import { AuthContext, AUTH_INITIAL } from "@/store/auth";
+import { clearApiKey, saveSettings } from "@/store/settings";
 import { runReview } from "@/lib/agent";
 
 vi.mock("@/lib/office", () => ({
@@ -27,9 +28,11 @@ vi.mock("@/lib/agent", () => ({
 beforeEach(() => {
   vi.stubGlobal("crypto", webcrypto);
   localStorage.clear();
+  sessionStorage.clear();
+  clearApiKey();
   // Destination-notice tests start with an acknowledged key; first use has its own proof.
   localStorage.setItem(`elefant_google_notice_ack_${createHash("sha256").update("key").digest("hex")}`, "1");
-  localStorage.setItem("elefant_settings", JSON.stringify({ apiKey: "key", model: "gemini-3.8-flash" }));
+  saveSettings({ apiKey: "key", model: "gemini-3.8-flash" });
   vi.mocked(runReview).mockClear();
 });
 

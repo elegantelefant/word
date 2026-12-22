@@ -14,14 +14,22 @@ afterEach(() => {
 // The approved sign-in failure string, as the pane shows it in SettingsPanel.tsx.
 const STUCK = "Sign-in didn't finish. Try again.";
 
-function load(fragment: string, context: "dialog" | "pane" | "browser" | "no ui" = "dialog") {
+function load(
+  fragment: string,
+  context: "dialog" | "pane" | "browser" | "no ui" = "dialog",
+  options: { dialogOrigin?: boolean | "omit"; rejectOptionsArg?: boolean } = {},
+) {
+  const { dialogOrigin = true, rejectOptionsArg = false } = options;
   const page = new JSDOM(readFileSync("public/sign-in-done.html", "utf8").replace(/<script[^>]*><\/script>/g, ""), {
     url: `https://addin.elefant.legal/sign-in-done.html${fragment}`,
     runScripts: "outside-only",
   });
   pages.push(page);
-  const messageParent = vi.fn<(message: string) => void>(() => {
+  const messageParent = vi.fn<(message: string, messageOptions?: { targetOrigin?: string }) => void>((_msg, msgOptions) => {
     expect(page.window.location.hash).toBe("");
+    if (rejectOptionsArg && msgOptions !== undefined) {
+      throw new Error("Unsupported options argument");
+    }
   });
   let ready = () => {};
   if (context !== "browser") {
@@ -30,9 +38,12 @@ function load(fragment: string, context: "dialog" | "pane" | "browser" | "no ui"
     // Faithful to office.js: Office.context.isDialog is not public API, so the stub omits it;
     // initWebDialog gives a dialog a ChildUI with messageParent and a pane a ParentUI without one.
     const ui = context === "dialog" ? { messageParent } : context === "pane" ? { displayDialogAsync: vi.fn() } : undefined;
+    const requirements = dialogOrigin === "omit"
+      ? undefined
+      : { isSetSupported: (name: string, version: string) => dialogOrigin && name === "DialogOrigin" && version === "1.1" };
     Object.assign(page.window, { Office: {
       onReady: (callback: () => void) => { ready = callback; },
-      context: { ui },
+      context: { ui, ...(requirements ? { requirements } : {}) },
     } });
   }
   page.window.eval(readFileSync("public/sign-in-done.js", "utf8"));
@@ -40,13 +51,32 @@ function load(fragment: string, context: "dialog" | "pane" | "browser" | "no ui"
 }
 
 describe("Office sign-in completion page", () => {
-  it("clears the fragment and posts only the code after Office is ready", () => {
+  it("clears the fragment and posts only the code with pinned targetOrigin after Office is ready", () => {
     const { page, messageParent, ready } = load("#code=one%2Buse%2Fcode&token=must-not-leak");
     expect(messageParent).not.toHaveBeenCalled();
     ready();
     expect(page.window.location.href).toBe("https://addin.elefant.legal/sign-in-done.html");
     expect(messageParent).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(messageParent.mock.calls[0][0])).toEqual({ code: "one+use/code" });
+    expect(JSON.parse(messageParent.mock.calls[0]![0])).toEqual({ code: "one+use/code" });
+    expect(messageParent.mock.calls[0]![1]).toEqual({ targetOrigin: "https://addin.elefant.legal" });
+  });
+
+  it("falls back to single-argument messageParent when the host lacks DialogOrigin 1.1", () => {
+    const { messageParent, ready } = load("#code=older-host-code", "dialog", { dialogOrigin: false });
+    ready();
+    expect(messageParent).toHaveBeenCalledTimes(1);
+    expect(messageParent.mock.calls[0]).toEqual([JSON.stringify({ code: "older-host-code" })]);
+  });
+
+  it("falls back to single-argument messageParent if the host throws on the targetOrigin options object", () => {
+    const { messageParent, ready } = load("#code=throw-fallback-code", "dialog", { dialogOrigin: "omit", rejectOptionsArg: true });
+    ready();
+    expect(messageParent).toHaveBeenCalledTimes(2);
+    expect(messageParent.mock.calls[0]).toEqual([
+      JSON.stringify({ code: "throw-fallback-code" }),
+      { targetOrigin: "https://addin.elefant.legal" },
+    ]);
+    expect(messageParent.mock.calls[1]).toEqual([JSON.stringify({ code: "throw-fallback-code" })]);
   });
 
   it("clears the fragment at once, before Office is ready", () => {

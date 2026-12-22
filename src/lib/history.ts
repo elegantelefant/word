@@ -41,3 +41,12 @@ export function getLocalHistory(): LocalHistoryItem[] {
     return [];
   }
 }
+
+export function clearLocalHistory(): void {
+  memoryHistory = null;
+  try {
+    localStorage.removeItem(HISTORY_KEY);
+  } catch {
+    // A host may block storage; clearing in-memory history must still succeed.
+  }
+}

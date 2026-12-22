@@ -2,12 +2,13 @@
 // ABOUTME: Verifies add, retrieve, max items, and corrupt data handling.
 
 import { describe, it, expect, beforeEach } from "vitest";
-import { addToLocalHistory, type LocalHistoryItem } from "@/lib/history";
+import { addToLocalHistory, clearLocalHistory, getLocalHistory, type LocalHistoryItem } from "@/lib/history";
 
 const HISTORY_KEY = "elefant_history";
 
 beforeEach(() => {
   localStorage.clear();
+  clearLocalHistory();
 });
 
 function getHistory(): LocalHistoryItem[] {
@@ -46,5 +47,15 @@ describe("local history", () => {
     const history = getHistory();
     expect(history).toHaveLength(1);
     expect(history[0]!.summary).toBe("After corrupt");
+  });
+
+  it("clears stored local history", () => {
+    addToLocalHistory({ type: "review", summary: "Sensitive draft review" });
+    expect(getLocalHistory()).toHaveLength(1);
+
+    clearLocalHistory();
+
+    expect(getLocalHistory()).toEqual([]);
+    expect(localStorage.getItem(HISTORY_KEY)).toBeNull();
   });
 });

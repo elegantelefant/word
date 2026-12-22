@@ -237,6 +237,29 @@ describe("security headers on every response (#156)", () => {
   });
 });
 
+describe("tightened CORS scoping (#195)", () => {
+  const serverLevel = [...activeConfig.matchAll(/^ {4}add_header (\S+) "([^"]+)" always;$/gm)].map((m) => [m[1]!, m[2]!]);
+  const locations = [...activeConfig.matchAll(/^ {4}location ([^{]+)\{\r?\n([\s\S]*?)^ {4}\}/gm)].map((m) => ({ name: m[1]!.trim(), body: m[2]! }));
+
+  it("does not set blanket server-level Access-Control-Allow-Origin headers", () => {
+    expect(serverLevel.filter(([name]) => name.toLowerCase().startsWith("access-control-"))).toEqual([]);
+  });
+
+  it("keeps CORS headers off the SPA/HTML root location", () => {
+    const root = locations.find((l) => l.name === "/");
+    expect(root).toBeDefined();
+    expect(root!.body).not.toContain("Access-Control-Allow-Origin");
+  });
+
+  it("scopes Access-Control-Allow-Origin only to public manifests and static assets", () => {
+    const corsLocations = locations
+      .filter((l) => l.body.includes("Access-Control-Allow-Origin"))
+      .map((l) => l.name)
+      .sort();
+    expect(corsLocations).toEqual(["/assets/", "= /manifest-outlook.xml", "= /manifest.xml"]);
+  });
+});
+
 describe("pinned nginx image (#156)", () => {
   const dockerfile = readFileSync(resolve(process.cwd(), "Dockerfile"), "utf8");
   const pinned = dockerfile.match(/^FROM nginx:(\d+)\.(\d+)\.(\d+)-alpine@sha256:[0-9a-f]{64}$/m);

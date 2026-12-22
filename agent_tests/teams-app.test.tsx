@@ -5,9 +5,12 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { render, screen, within, fireEvent } from "@testing-library/react";
 import { TeamsApp } from "@/TeamsApp";
+import { clearToken, saveToken } from "@/api/auth";
 
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
   vi.unstubAllGlobals();
 });
 
@@ -26,7 +29,7 @@ describe("TeamsApp", () => {
   it("does not offer sign-up while a returning user's saved session is still being checked", () => {
     // The profile request never answers, so the session stays in its checking state.
     vi.stubGlobal("fetch", () => new Promise(() => {}));
-    localStorage.setItem("elefant_token", "saved.jwt.token");
+    saveToken("saved.jwt.token");
     render(<TeamsApp />);
     expect(screen.queryByRole("link", { name: /Sign up/ })).not.toBeInTheDocument();
   });

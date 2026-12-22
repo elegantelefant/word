@@ -5,6 +5,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
 import { TeamsApp } from "@/TeamsApp";
 import { upsellAllowed } from "@/lib/teams";
+import { clearToken, saveToken } from "@/api/auth";
 
 const ME = {
   user: { id: "u1", email: "a@b.com", name: "Lee" },
@@ -27,7 +28,7 @@ function stubElefant(me: object, draftBodies: unknown[] = []) {
     }
     return new Response("{}");
   });
-  localStorage.setItem("elefant_token", "saved.jwt.token");
+  saveToken("saved.jwt.token");
   // The send notice has its own proof (teams-send-notice.test.tsx); these start past its one-time screen.
   localStorage.setItem("elefant_send_ack_elefant", "1");
 }
@@ -49,6 +50,8 @@ const overQuota = () =>
 
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });

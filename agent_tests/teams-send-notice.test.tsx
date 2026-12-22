@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TeamsApp } from "@/TeamsApp";
+import { clearToken, saveToken } from "@/api/auth";
 
 const ME = {
   user: { id: "u1", email: "a@b.com", name: "Lee" },
@@ -16,7 +17,7 @@ let sends: string[];
 
 beforeEach(() => {
   sends = [];
-  localStorage.setItem("elefant_token", "saved.jwt.token");
+  saveToken("saved.jwt.token");
   vi.stubGlobal("fetch", async (input: RequestInfo | URL) => {
     const url = String(input);
     if (url.endsWith("/me")) return new Response(JSON.stringify(ME));
@@ -27,6 +28,8 @@ beforeEach(() => {
 
 afterEach(() => {
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
   vi.unstubAllGlobals();
 });
 

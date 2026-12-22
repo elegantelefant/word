@@ -8,10 +8,16 @@ import type { MeResponse, Tier } from "@/types/api";
 import { getMe } from "@/api/account";
 import { ApiError } from "@/api/client";
 import { getSavedToken, clearToken, openLoginDialog, saveToken, tokenExpiresAt, onAuthExpired, showReauthPrompt } from "@/api/auth";
+import { clearApiKey } from "@/store/settings";
+import { clearLocalHistory } from "@/lib/history";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 
 const REAUTH_LEAD_MS = 60_000;
 const ACCOUNT_LOAD_FAILED = "Couldn't load your Elefant account. Check your connection and try again.";
+
+function isAccountGateReason(reason: string | undefined): boolean {
+  return reason !== undefined && (/suspend/i.test(reason) || /mfa|two.?factor|2fa/i.test(reason));
+}
 
 // "paid" is Elefant mode: any signed-in account, Lite included, works through Elefant and spends that
 // account's own quota and credits, which the server enforces (owner, 17 Nov). Only an anonymous
@@ -36,7 +42,7 @@ export function useAuthProvider(): AuthContextValue {
   const begin = useLatestRequest();
   useEffect(() => () => { begin(); }, [begin]);
 
-  const logout = useCallback(() => {
+  const resetSession = useCallback(() => {
     begin();
     sessionToken.current = null;
     clearToken();
@@ -44,10 +50,16 @@ export function useAuthProvider(): AuthContextValue {
     setNeedsReauth(false);
   }, [begin]);
 
+  const logout = useCallback(() => {
+    resetSession();
+    clearApiKey();
+    clearLocalHistory();
+  }, [resetSession]);
+
   const expireSession = useCallback(() => {
-    logout();
+    resetSession();
     setNeedsReauth(true);
-  }, [logout]);
+  }, [resetSession]);
 
   useEffect(() => onAuthExpired((token) => {
     if (sessionToken.current === token) expireSession();
@@ -79,7 +91,10 @@ export function useAuthProvider(): AuthContextValue {
         expireSession();
         return;
       }
-      setState({ ...AUTH_INITIAL, error: ACCOUNT_LOAD_FAILED });
+      const message = err instanceof ApiError && err.status === 403 && isAccountGateReason(err.reason)
+        ? err.message
+        : ACCOUNT_LOAD_FAILED;
+      setState({ ...AUTH_INITIAL, error: message });
     }
   }, [begin, expireSession]);
 

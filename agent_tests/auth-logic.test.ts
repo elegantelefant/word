@@ -9,13 +9,17 @@ import { getSavedToken, saveToken, clearToken } from "@/api/auth";
 beforeEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
+  clearToken();
 });
 
 describe("token persistence", () => {
-  it("saveToken + getSavedToken round-trips", () => {
+  it("saveToken + getSavedToken round-trips via sessionStorage", () => {
     expect(getSavedToken()).toBeNull();
     saveToken("abc123");
     expect(getSavedToken()).toBe("abc123");
+    expect(sessionStorage.getItem("elefant_token")).toBe("abc123");
+    expect(localStorage.getItem("elefant_token")).toBeNull();
   });
 
   it("clearToken removes the saved token", () => {
@@ -24,11 +28,11 @@ describe("token persistence", () => {
     expect(getSavedToken()).toBeNull();
   });
 
-  it("getSavedToken handles corrupt localStorage gracefully", () => {
-    // Direct write to avoid saveToken's JSON encoding
-    localStorage.setItem("elefant_token", "not-a-token");
-    // Should return the raw value — it's just a string key
+  it("getSavedToken reads raw sessionStorage string and scrubs legacy localStorage", () => {
+    localStorage.setItem("elefant_token", "legacy-token");
+    sessionStorage.setItem("elefant_token", "not-a-token");
     expect(getSavedToken()).toBe("not-a-token");
+    expect(localStorage.getItem("elefant_token")).toBeNull();
   });
 });
 

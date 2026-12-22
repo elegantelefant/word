@@ -24,11 +24,13 @@ function blockAllLocalStorage(error = new DOMException("Storage blocked", "Secur
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 afterEach(() => {
   vi.restoreAllMocks();
   localStorage.clear();
+  sessionStorage.clear();
 });
 
 describe("storage-blocked fallback", () => {
@@ -103,5 +105,21 @@ describe("storage-blocked fallback", () => {
       expect(() => addToLocalHistory({ type: "review", summary: `Review ${i}` })).not.toThrow();
     }
     expect(getLocalHistory()).toHaveLength(50);
+  });
+
+  it("clears in-memory BYOK apiKey and local history cleanly even when all storage throws", async () => {
+    blockAllLocalStorage();
+    const { saveSettings, loadSettings, clearApiKey } = await import("@/store/settings");
+    const { addToLocalHistory, getLocalHistory, clearLocalHistory } = await import("@/lib/history");
+
+    saveSettings({ apiKey: "AIza-mem-key", model: "gemini-3.8-flash" });
+    expect(loadSettings()).toEqual({ apiKey: "AIza-mem-key", model: "gemini-3.8-flash" });
+    expect(() => clearApiKey()).not.toThrow();
+    expect(loadSettings()).toEqual({ apiKey: "", model: "gemini-3.8-flash" });
+
+    addToLocalHistory({ type: "review", summary: "In-memory item" });
+    expect(getLocalHistory()).toHaveLength(1);
+    expect(() => clearLocalHistory()).not.toThrow();
+    expect(getLocalHistory()).toEqual([]);
   });
 });
