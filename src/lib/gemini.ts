@@ -1,20 +1,13 @@
-// ABOUTME: Builds the free-tier Gemini model, which talks to Google's own endpoint by default.
+// ABOUTME: Builds the free-tier Gemini REST endpoint, talking to Google's API directly by default.
 // ABOUTME: VITE_GEMINI_BASE_URL opts into a proxy; the user's key and document then go through that host.
 
-import { Gemini } from "@google/adk";
-import { DEFAULT_MODEL } from "./models";
+export const DEFAULT_GEMINI_BASE_URL = "https://generativelanguage.googleapis.com";
 
-const GEMINI_BASE_URL = import.meta.env.VITE_GEMINI_BASE_URL || "";
+export function getGeminiBaseUrl(): string {
+  const configured = import.meta.env.VITE_GEMINI_BASE_URL;
+  return (configured ? configured : DEFAULT_GEMINI_BASE_URL).replace(/\/+$/, "");
+}
 
-export function createGemini(apiKey: string, model: string = DEFAULT_MODEL): Gemini {
-  const llm = new Gemini({ model, apiKey });
-
-  if (GEMINI_BASE_URL) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const target = llm as any;
-    const orig = target.getHttpOptions.bind(llm);
-    target.getHttpOptions = () => ({ ...orig(), baseUrl: GEMINI_BASE_URL });
-  }
-
-  return llm;
+export function geminiGenerateContentUrl(model: string): string {
+  return `${getGeminiBaseUrl()}/v1beta/models/${encodeURIComponent(model)}:generateContent`;
 }

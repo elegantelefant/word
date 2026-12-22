@@ -2,40 +2,44 @@
 // ABOUTME: Default is Google's own endpoint; VITE_GEMINI_BASE_URL is an explicit opt-in proxy.
 
 import { describe, it, expect, afterEach, vi } from "vitest";
+import { DEFAULT_MODEL } from "@/lib/models";
 
-// The adk shim also loads llm_agent.js, whose web build Node cannot parse
-// ('super' in an async generator). Load the real Gemini model; the agent and
-// runner only hold their config, so the review runner's model is reachable.
-vi.mock("@google/adk", async () => ({
-  // @ts-expect-error — deep import from the web build, no type declarations
-  Gemini: (await import("../node_modules/@google/adk/dist/web/models/google_llm.js")).Gemini,
-  LlmAgent: class { constructor(public config: { model: unknown }) {} },
-  InMemoryRunner: class { constructor(public config: { agent: unknown }) {} },
-}));
-
-const GOOGLE_ENDPOINT = "https://generativelanguage.googleapis.com/";
+const GOOGLE_ENDPOINT = "https://generativelanguage.googleapis.com";
 const PROXY_ENDPOINT = "https://proxy.example.test/google";
 
-async function geminiBaseUrl(): Promise<string> {
+async function requestedGeminiUrl(): Promise<{ url: string; headers: HeadersInit | undefined }> {
   vi.resetModules();
-  const { createReviewRunner } = await import("@/lib/agent");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const runner = createReviewRunner("test-key") as any;
-  return runner.config.agent.config.model.apiClient.apiClient.getBaseUrl();
+  let capturedUrl = "";
+  let capturedHeaders: HeadersInit | undefined;
+  vi.stubGlobal("fetch", vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+    capturedUrl = String(input instanceof Request ? input.url : input);
+    capturedHeaders = init?.headers;
+    return new Response(JSON.stringify({
+      candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify({ summary: "Ok.", issues: [] }) }] } }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+  const { runReview } = await import("@/lib/agent");
+  await runReview("test-key", DEFAULT_MODEL, "Clause 1.");
+  return { url: capturedUrl, headers: capturedHeaders };
 }
 
 describe("free-tier Gemini endpoint", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
   });
 
   it("goes direct to Google when no override is set", async () => {
     vi.stubEnv("VITE_GEMINI_BASE_URL", "");
-    expect(await geminiBaseUrl()).toBe(GOOGLE_ENDPOINT);
+    const { url, headers } = await requestedGeminiUrl();
+    expect(url).toBe(`${GOOGLE_ENDPOINT}/v1beta/models/${DEFAULT_MODEL}:generateContent`);
+    expect(headers).toMatchObject({ "x-goog-api-key": "test-key" });
   });
 
   it("goes through the proxy when VITE_GEMINI_BASE_URL is set", async () => {
     vi.stubEnv("VITE_GEMINI_BASE_URL", PROXY_ENDPOINT);
-    expect(await geminiBaseUrl()).toBe(PROXY_ENDPOINT);
+    const { url, headers } = await requestedGeminiUrl();
+    expect(url).toBe(`${PROXY_ENDPOINT}/v1beta/models/${DEFAULT_MODEL}:generateContent`);
+    expect(headers).toMatchObject({ "x-goog-api-key": "test-key" });
   });
 });

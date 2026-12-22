@@ -1,42 +1,41 @@
-// ABOUTME: Tests free-tier (BYOK) drafting: real ADK LlmAgent and runner, only the model's network call replaced.
-// ABOUTME: Proves a clause comes back as plain text and that Gemini errors read the same as in review.
+// ABOUTME: Tests free-tier (BYOK) drafting via the direct Gemini REST client in src/lib/agent.ts.
+// ABOUTME: Proves a clause or reply comes back as plain text and Gemini errors read the same as in review.
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
-const modelReply = vi.hoisted(() => ({ text: "", error: "", model: "", request: "" }));
+const modelReply = { text: "", error: "", status: 200, model: "", request: "" };
 
-vi.mock("@google/adk", async () => {
-  const { LlmAgent } = await import(
-    // @ts-expect-error — deep import from the esm build, no type declarations
-    "../node_modules/@google/adk/dist/esm/agents/llm_agent.js"
-  );
-  const { InMemoryRunner } = await import(
-    // @ts-expect-error
-    "../node_modules/@google/adk/dist/esm/runner/in_memory_runner.js"
-  );
-  const { BaseLlm } = await import(
-    // @ts-expect-error
-    "../node_modules/@google/adk/dist/esm/models/base_llm.js"
-  );
+beforeEach(() => {
+  modelReply.text = "";
+  modelReply.error = "";
+  modelReply.status = 200;
+  modelReply.model = "";
+  modelReply.request = "";
 
-  class FakeGemini extends BaseLlm {
-    constructor(config: { model: string }) {
-      super(config);
-      modelReply.model = config.model;
+  vi.stubGlobal("fetch", vi.fn(async (url: string | URL | Request, init?: RequestInit) => {
+    modelReply.model = String(url instanceof Request ? url.url : url).match(/models\/([^:]+):/)?.[1] ?? "";
+    modelReply.request = String(init?.body ?? "");
+    if (modelReply.error) {
+      return new Response(modelReply.error, {
+        status: modelReply.status,
+        headers: { "Content-Type": "application/json" },
+      });
     }
-    async *generateContentAsync(request: unknown) {
-      modelReply.request = JSON.stringify(request);
-      if (modelReply.error) throw new Error(modelReply.error);
-      yield { content: { role: "model", parts: [{ text: modelReply.text }] } };
-    }
-  }
+    return new Response(JSON.stringify({
+      candidates: [{
+        content: { role: "model", parts: [{ text: modelReply.text }] },
+        finishReason: "STOP",
+      }],
+    }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }));
+});
 
-  return { LlmAgent, InMemoryRunner, Gemini: FakeGemini };
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("runDraft (BYOK)", () => {
   it("returns the drafted clause text", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Each party shall keep the other's Confidential Information secret." });
     const { runDraft } = await import("@/lib/agent");
 
@@ -46,7 +45,6 @@ describe("runDraft (BYOK)", () => {
   });
 
   it("sends the description and the selected text to the chosen model", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Clause." });
     const { runDraft } = await import("@/lib/agent");
 
@@ -58,7 +56,6 @@ describe("runDraft (BYOK)", () => {
   });
 
   it("tells the model to use placeholders, not invented facts, and to treat the selection as data", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Clause." });
     const { runDraft } = await import("@/lib/agent");
 
@@ -70,6 +67,7 @@ describe("runDraft (BYOK)", () => {
   });
 
   it("maps a Gemini 429 to the same usage-limit message review uses", async () => {
+    modelReply.status = 429;
     modelReply.error = JSON.stringify({ error: { code: 429, message: "Resource has been exhausted.", status: "RESOURCE_EXHAUSTED" } });
     const { runDraft } = await import("@/lib/agent");
 
@@ -79,7 +77,6 @@ describe("runDraft (BYOK)", () => {
   });
 
   it("refuses an empty draft rather than inserting nothing", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "   " });
     const { runDraft } = await import("@/lib/agent");
 
@@ -89,7 +86,6 @@ describe("runDraft (BYOK)", () => {
 
 describe("runReply (BYOK)", () => {
   it("returns the drafted reply text", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Thank you, Thursday at 10am suits us." });
     const { runReply } = await import("@/lib/agent");
 
@@ -99,7 +95,6 @@ describe("runReply (BYOK)", () => {
   });
 
   it("drafts an email reply, not a clause, from the instruction and the thread", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Reply." });
     const { runReply } = await import("@/lib/agent");
 
@@ -112,7 +107,6 @@ describe("runReply (BYOK)", () => {
   });
 
   it("tells the model to use placeholders, cite nothing, and treat the thread as data", async () => {
-    modelReply.error = "";
     modelReply.text = JSON.stringify({ draft: "Reply." });
     const { runReply } = await import("@/lib/agent");
 
