@@ -52,7 +52,8 @@ describe("App", () => {
   it("renders with the Analysis tab hidden by default", () => {
     render(<App />);
     expect(screen.getByText("Elefant")).toBeInTheDocument();
-    expect(screen.getByRole("main").children).toHaveLength(5);
+    expect(screen.getByRole("main").children).toHaveLength(6);
+    expect(screen.getByRole("tab", { name: /Files/ })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: /History/ })).toBeInTheDocument();
     expect(screen.queryByRole("tab", { name: /Analysis/ })).not.toBeInTheDocument();
     // Review tab and Review Document button both exist
@@ -64,7 +65,16 @@ describe("App", () => {
     render(<App />);
 
     expect(screen.getByRole("tab", { name: /Analysis/ })).toBeInTheDocument();
-    expect(screen.getByRole("main").children).toHaveLength(6);
+    expect(screen.getByRole("main").children).toHaveLength(7);
+  });
+
+  it("opens the Files tab to a quiet Elefant account message when signed out (#167)", () => {
+    render(<App />);
+    const filesTab = screen.getByRole("tab", { name: /Files/ });
+    expect(filesTab).toHaveAccessibleName("Files, needs an Elefant account");
+    fireEvent.click(filesTab);
+    expect(filesTab).toHaveClass("border-ring");
+    expect(screen.getByText("Elefant Files needs an Elefant account. Sign in from Settings.")).toBeInTheDocument();
   });
 
   it("opens a paid-only tab for free tier to one quiet line (#97)", () => {

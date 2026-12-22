@@ -8,7 +8,7 @@ import { BreathMark } from "@/components/BreathMark";
 import { isFullAnalysisEnabled } from "@/lib/features";
 import { planIncludes, type PlanFeature } from "@/lib/plan-features";
 
-export type TabId = "review" | "clauses" | "mammoth" | "citations" | "analysis" | "history";
+export type TabId = "review" | "clauses" | "files" | "mammoth" | "citations" | "analysis" | "history";
 
 interface Tab {
   id: TabId;
@@ -23,6 +23,7 @@ function getTabs(): Tab[] {
   return [
     { id: "review", label: "Review" },
     { id: "clauses", label: "Clauses" },
+    { id: "files", label: "Files", paidOnly: true },
     { id: "mammoth", label: "Mammoth", paidOnly: true, feature: "mammoth" },
     { id: "citations", label: "Citations", paidOnly: true, feature: "citationCheck" },
     ...(isFullAnalysisEnabled(import.meta.env.VITE_FULL_ANALYSIS)
@@ -107,7 +108,7 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
                     <LockIcon />
                     <span className="sr-only">
                       {tier !== "paid"
-                        ? tab.id === "citations"
+                        ? tab.id === "citations" || tab.id === "files"
                           ? ", needs an Elefant account"
                           : ", needs a paid plan"
                         : tab.id === "mammoth"

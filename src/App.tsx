@@ -7,6 +7,7 @@ import { Providers } from "./components/Providers";
 import { SendNoticeProvider } from "./components/SendNotice";
 import { ReviewPanel } from "./components/panels/ReviewPanel";
 import { ClausesPanel } from "./components/panels/ClausesPanel";
+import { FilesPanel } from "./components/panels/FilesPanel";
 import { MammothPanel } from "./components/panels/MammothPanel";
 import { FullAnalysisPanel } from "./components/panels/FullAnalysisPanel";
 import { CitationsPanel } from "./components/panels/CitationsPanel";
@@ -39,6 +40,9 @@ function TabContent({ activeTab }: { activeTab: TabId }) {
       <TabPane active={activeTab === "review"}><ReviewPanel /></TabPane>
       <TabPane active={activeTab === "clauses"}>
         <ClausesPanel active={activeTab === "clauses"} />
+      </TabPane>
+      <TabPane active={activeTab === "files"}>
+        <FilesPanel active={activeTab === "files"} />
       </TabPane>
       <TabPane active={activeTab === "mammoth"}>
         <MammothPanel active={activeTab === "mammoth"} />
