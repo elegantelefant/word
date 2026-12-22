@@ -10,7 +10,7 @@ import { OutlookApp } from "@/OutlookApp";
 import { AuthContext, AUTH_INITIAL, type AuthContextValue } from "@/store/auth";
 import { SettingsContext, type Settings } from "@/store/settings";
 import { HostContext } from "@/store/host";
-import { MAIL_HOST } from "@/lib/mailbox";
+import { MAIL_HOST, MAX_ATTACHMENT_BYTES } from "@/lib/mailbox";
 import { runReply, runReview } from "@/lib/agent";
 import type { MeResponse } from "@/types/api";
 import { stubMailbox } from "./mailbox-stub";
@@ -412,5 +412,307 @@ describe("OutlookApp", () => {
     expect(screen.queryByRole("tablist")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     await waitFor(() => expect(screen.getByText("API Key (BYOK)")).toBeInTheDocument());
+  });
+});
+
+describe("Outlook read-mode attachments (Review & Citations)", () => {
+  function setupReadWithAttachments(attachments: Array<Record<string, unknown>>, contentById: Record<string, { content: string; format: string }> = {}) {
+    stubMailbox({ mode: "read", body: THREAD });
+    Object.assign(Office.context, {
+      requirements: { isSetSupported: (set: string, version: string) => set === "Mailbox" && version === "1.8" },
+    });
+    Object.assign(Office.context.mailbox.item, {
+      attachments,
+      getAttachmentContentAsync: vi.fn((id: string, done: (res: unknown) => void) => {
+        const entry = contentById[id];
+        if (!entry) done({ status: "failed", error: { message: "Attachment not found" } });
+        else done({ status: "succeeded", value: entry });
+      }),
+    });
+  }
+
+  it("hides isInline attachments and disables Review/Citations for attachments over 25 MB", () => {
+    setupReadWithAttachments([
+      { id: "a1", name: "Contract.docx", size: 4096, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", attachmentType: "file", isInline: false },
+      { id: "a2", name: "signature.png", size: 512, contentType: "image/png", attachmentType: "file", isInline: true },
+      { id: "a3", name: "Huge.pdf", size: MAX_ATTACHMENT_BYTES + 1, contentType: "application/pdf", attachmentType: "file", isInline: false },
+    ]);
+
+    renderPanel({ signedIn: true });
+    expect(screen.getByText("Contract.docx")).toBeInTheDocument();
+    expect(screen.queryByText("signature.png")).toBeNull();
+    expect(screen.getByText("Huge.pdf")).toBeInTheDocument();
+    expect(screen.getByText(/Over 25 MB limit/)).toBeInTheDocument();
+
+    const hugeRow = screen.getByText("Huge.pdf").closest("li")!;
+    expect(within(hugeRow).getByRole("button", { name: "Review" })).toBeDisabled();
+    expect(within(hugeRow).getByRole("button", { name: "Check citations" })).toBeDisabled();
+  });
+
+  it("uploads an attachment to GCS without auth header and reviews it via POST /review with fileIds", async () => {
+    setupReadWithAttachments(
+      [{ id: "a1", name: "NDA.docx", size: 1200, contentType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document", attachmentType: "file", isInline: false }],
+      { a1: { content: btoa("Confidentiality clause"), format: "base64" } },
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ fileId: "01JATT01", uploadUrl: "https://storage.googleapis.com/bucket/att1" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ jobId: "j-rev", pollUrl: "/jobs/j-rev", status: "queued" }))
+      .mockResolvedValueOnce(json({ id: "j-rev", type: "review", status: "completed", createdAt: "2026-12-22" }))
+      .mockResolvedValueOnce(json({
+        id: "j-rev",
+        status: "completed",
+        result: {
+          jobType: "review",
+          summary: "Indemnity clause is uncapped.",
+          issues: [{ category: "risk", severity: "high", description: "Uncapped liability", recommendation: "Cap at fees" }],
+        },
+      }));
+
+    renderPanel({ signedIn: true });
+    const row = screen.getByText("NDA.docx").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Review" }));
+
+    expect(await screen.findByText("Indemnity clause is uncapped.")).toBeInTheDocument();
+    expect(screen.getByText("Uncapped liability")).toBeInTheDocument();
+
+    // Direct GCS PUT must not carry Bearer token
+    const [, gcsInit] = fetchSpy.mock.calls[1]!;
+    expect((gcsInit?.headers as Record<string, string>).Authorization).toBeUndefined();
+
+    // POST /review sends fileIds
+    expect(String(fetchSpy.mock.calls[3]![0])).toMatch(/\/review$/);
+    expect(sentBody(3)).toEqual({ fileIds: ["01JATT01"] });
+  });
+
+  it("checks attachment citations via GET /files/{id}/preview and handles 422 no_text_layer", async () => {
+    setupReadWithAttachments(
+      [
+        { id: "a1", name: "Brief.pdf", size: 2000, contentType: "application/pdf", attachmentType: "file", isInline: false },
+        { id: "a2", name: "Scan.pdf", size: 2000, contentType: "application/pdf", attachmentType: "file", isInline: false },
+      ],
+      {
+        a1: { content: btoa("%PDF-brief"), format: "base64" },
+        a2: { content: btoa("%PDF-scan"), format: "base64" },
+      },
+    );
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      // First attachment: presign -> GCS PUT -> confirm -> preview -> citations job -> poll -> result
+      .mockResolvedValueOnce(json({ fileId: "01JPDF01", uploadUrl: "https://storage.googleapis.com/bucket/pdf1" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({ id: "01JPDF01", filename: "Brief.pdf", text: "See [2020] SGCA 1." }))
+      .mockResolvedValueOnce(json({ jobId: "j-cit", pollUrl: "/jobs/j-cit", status: "queued" }))
+      .mockResolvedValueOnce(json({ id: "j-cit", type: "citation_check", status: "completed", createdAt: "2026-12-22" }))
+      .mockResolvedValueOnce(json({
+        id: "j-cit",
+        status: "completed",
+        result: {
+          jobType: "citation_check",
+          total: 1,
+          results: [{ citation: "[2020] SGCA 1", status: "verified", sourceUrl: "https://elefant.legal/c/1" }],
+        },
+      }))
+      // Second attachment: presign -> GCS PUT -> confirm -> 422 no_text_layer
+      .mockResolvedValueOnce(json({ fileId: "01JSCAN1", uploadUrl: "https://storage.googleapis.com/bucket/scan1" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      .mockResolvedValueOnce(json({
+        error: true,
+        statusCode: 422,
+        data: { message: "No text layer found", detail: { reason: "no_text_layer" } },
+      }, 422));
+
+    renderPanel({ signedIn: true });
+
+    const briefRow = screen.getByText("Brief.pdf").closest("li")!;
+    fireEvent.click(within(briefRow).getByRole("button", { name: "Check citations" }));
+    expect(await screen.findByText("Checked 1 citation: Found 1, Name differs 0, Not found in the corpus 0, Not checked 0.")).toBeInTheDocument();
+    expect(String(fetchSpy.mock.calls[3]![0])).toMatch(/\/files\/01JPDF01\/preview$/);
+    expect(sentBody(4)).toEqual({ text: "See [2020] SGCA 1." });
+
+    const scanRow = screen.getByText("Scan.pdf").closest("li")!;
+    fireEvent.click(within(scanRow).getByRole("button", { name: "Check citations" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/no searchable text layer/i);
+    // Must not call /citations/check after 422 no_text_layer
+    expect(fetchSpy).toHaveBeenCalledTimes(11);
+  });
+
+  it("rejects Url cloud attachments without calling fetch()", async () => {
+    setupReadWithAttachments(
+      [{ id: "a-url", name: "Cloud.docx", size: 512, contentType: "", attachmentType: "cloud", isInline: false }],
+      { "a-url": { content: "https://contoso.sharepoint.com/cloud.docx", format: "url" } },
+    );
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+
+    renderPanel({ signedIn: true });
+    const row = screen.getByText("Cloud.docx").closest("li")!;
+    fireEvent.click(within(row).getByRole("button", { name: "Review" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/cloud link/i);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe("Outlook read-mode Save .eml to owned Briefcase", () => {
+  it("shows shared-mailbox warning and saves CRLF-stripped .eml + attachments to an owned briefcase", async () => {
+    stubMailbox({ mode: "read", body: "Please execute the agreement." });
+    Object.assign(Office.context, {
+      requirements: { isSetSupported: (set: string, version: string) => set === "Mailbox" && version === "1.8" },
+    });
+    Object.assign(Office.context.mailbox, { userProfile: { emailAddress: "lawyer@firm.test" } });
+    Object.assign(Office.context.mailbox.item, {
+      subject: "NDA\r\nBcc: evil@attacker.test",
+      from: { displayName: "Client", emailAddress: "client@acme.test" },
+      to: [{ emailAddress: "deals@firm.test" }],
+      dateTimeCreated: new Date("2026-12-01T10:00:00Z"),
+      getSharedPropertiesAsync: (done: (res: unknown) => void) =>
+        done({ status: "succeeded", value: { owner: "deals@firm.test" } }),
+      attachments: [
+        { id: "a1", name: "Schedule.pdf", size: 500, contentType: "application/pdf", attachmentType: "file", isInline: false },
+        { id: "a2", name: "pixel.gif", size: 100, contentType: "image/gif", attachmentType: "file", isInline: true },
+        { id: "a3", name: "Link.docx", size: 300, contentType: "", attachmentType: "cloud", isInline: false },
+      ],
+      getAttachmentContentAsync: (id: string, done: (res: unknown) => void) => {
+        if (id === "a1") done({ status: "succeeded", value: { content: btoa("%PDF-schedule"), format: "base64" } });
+        else if (id === "a3") done({ status: "succeeded", value: { content: "https://onedrive.example/link.docx", format: "url" } });
+      },
+    });
+
+    const fetchSpy = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ briefcases: [{ id: "bc-1", name: "Acme Matter", kind: "matter" }] }))
+      // .eml upload
+      .mockResolvedValueOnce(json({ fileId: "01JEML01", uploadUrl: "https://storage.googleapis.com/bucket/eml1" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }))
+      // Schedule.pdf upload
+      .mockResolvedValueOnce(json({ fileId: "01JATT02", uploadUrl: "https://storage.googleapis.com/bucket/att2" }))
+      .mockResolvedValueOnce(new Response(null, { status: 200 }))
+      .mockResolvedValueOnce(json({ ok: true }));
+
+    renderPanel({ signedIn: true });
+    // Lazily opens without fetching on mount
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Briefcase" }));
+    expect(await screen.findByText(/Shared mailbox \(deals@firm\.test\)/)).toBeInTheDocument();
+    expect(await screen.findByRole("option", { name: "Acme Matter" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save email" }));
+    expect(await screen.findByText(/Saved .*\.eml and 1 attachment to Acme Matter\./)).toBeInTheDocument();
+
+    // Verify GET /briefcases (owned only)
+    expect(String(fetchSpy.mock.calls[0]![0])).toMatch(/\/briefcases$/);
+    // Verify .eml payload is CRLF-stripped RFC-5322
+    const emlPutBody = fetchSpy.mock.calls[2]![1]!.body as Uint8Array;
+    const emlText = new TextDecoder().decode(emlPutBody);
+    const [headers] = emlText.split("\r\n\r\n");
+    expect(headers!.split("\r\n").some((l) => /^Bcc:/i.test(l))).toBe(false);
+    expect(sentBody(1).briefcaseId).toBe("bc-1");
+    expect(sentBody(4).filename).toBe("Schedule.pdf");
+    expect(sentBody(4).briefcaseId).toBe("bc-1");
+    // Must never have fetched the cloud URL
+    expect(fetchSpy.mock.calls.some(([url]) => String(url).includes("onedrive.example"))).toBe(false);
+  });
+});
+
+describe("Outlook read-mode ephemeral Draft Reply", () => {
+  it("sends ephemeral: true to /draft and opens displayReplyForm with sanitized HTML", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn();
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+    jobFlow({ jobType: "draft", draft: "Thanks **Acme**, we agree.\n\n<script>alert(1)</script>" });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "confirm agreement" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    expect(await screen.findByText("Opened in an Outlook reply window.")).toBeInTheDocument();
+    expect(sentBody(0)).toMatchObject({
+      ephemeral: true,
+      supplementContext: THREAD,
+    });
+    expect(sentBody(0).prompt).toMatch(/confirm agreement$/);
+    expect(displayReplyForm).toHaveBeenCalledOnce();
+    const htmlBody = (displayReplyForm.mock.calls[0]![0] as { htmlBody: string }).htmlBody;
+    expect(htmlBody).toContain("<strong>Acme</strong>");
+    expect(htmlBody).not.toContain("<script>");
+  });
+
+  it("falls back to Copy when displayReplyForm fails or reply exceeds 30_000B", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn(() => { throw new Error("Reply form unavailable"); });
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    jobFlow({ jobType: "draft", draft: "Agreed, let us proceed." });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "proceed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    expect(await screen.findByText("Agreed, let us proceed.")).toBeInTheDocument();
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith("Agreed, let us proceed."));
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(screen.getByText(/Copied the reply/)).toBeInTheDocument();
+  });
+
+  it("falls back to Copy without calling displayReplyForm when reply exceeds 30_000B", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const displayReplyForm = vi.fn();
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+    const writeText = vi.fn(async () => { throw new Error("Clipboard denied"); });
+    vi.stubGlobal("navigator", { clipboard: { writeText } });
+    const hugeDraft = "X".repeat(31_000);
+    jobFlow({ jobType: "draft", draft: hugeDraft });
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "write detailed memo" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/30 KB/);
+    expect(displayReplyForm).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+  });
+
+  it("clears read-mode ephemeral draft and skips displayReplyForm on ItemChanged", async () => {
+    stubMailbox({ mode: "read", body: THREAD });
+    const addHandlerAsync = vi.fn();
+    const removeHandlerAsync = vi.fn();
+    const displayReplyForm = vi.fn();
+    Object.assign(Office, { EventType: { ItemChanged: "olkItemChanged" } });
+    Object.assign(Office.context.mailbox, { addHandlerAsync, removeHandlerAsync });
+    Object.assign(Office.context.mailbox.item, { displayReplyForm });
+
+    let resolveDraft!: (res: Response) => void;
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(json({ jobId: "j-ep", pollUrl: "/jobs/j-ep", status: "queued" }))
+      .mockReturnValueOnce(new Promise<Response>((resolve) => { resolveDraft = resolve; }));
+
+    renderPanel({ signedIn: true });
+    fireEvent.change(screen.getByLabelText("Draft a reply"), { target: { value: "accept" } });
+    fireEvent.click(screen.getByRole("button", { name: "Draft reply" }));
+
+    await waitFor(() => expect(resolveDraft).toBeDefined());
+
+    // Switch email before the ephemeral draft finishes
+    const nextDisplayReplyForm = vi.fn();
+    const mailbox = Office.context.mailbox;
+    stubMailbox({ mode: "read", body: "Completely different email." });
+    Object.assign(Office.context.mailbox.item, { displayReplyForm: nextDisplayReplyForm });
+    mailbox.item = Office.context.mailbox.item;
+    Office.context.mailbox = mailbox;
+    act(() => addHandlerAsync.mock.calls[0][1]());
+
+    // Resolve the stale request
+    await act(async () => {
+      resolveDraft(json({ id: "j-ep", type: "draft", status: "completed", createdAt: "2026-12-22" }));
+    });
+
+    expect(displayReplyForm).not.toHaveBeenCalled();
+    expect(nextDisplayReplyForm).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("Draft a reply")).toHaveValue("");
   });
 });

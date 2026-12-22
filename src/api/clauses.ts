@@ -57,16 +57,27 @@ export async function suggestClause(
   }));
 }
 
+export interface DraftClauseOptions {
+  ephemeral?: boolean;
+  signal?: AbortSignal;
+}
+
 export async function draftClause(
   prompt: string,
   context: string,
   token: string,
+  options: DraftClauseOptions = {},
 ): Promise<string> {
+  const body: Record<string, unknown> = { prompt, supplementContext: context };
+  if (options.ephemeral) body.ephemeral = true;
   const job = await apiFetch<{ jobId: string }>("/draft", token, {
     method: "POST",
-    body: { prompt, supplementContext: context },
+    body,
+    signal: options.signal,
   });
-  const result = await pollForResult(job.jobId, token);
+  const result = options.signal
+    ? await pollForResult(job.jobId, token, undefined, undefined, options.signal)
+    : await pollForResult(job.jobId, token);
   const draft = result.result?.draft;
   if (typeof draft !== "string" || !draft) throw new Error("The draft came back empty.");
   return draft;
