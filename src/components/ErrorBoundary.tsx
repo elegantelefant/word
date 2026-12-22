@@ -26,11 +26,14 @@ export class ErrorBoundary extends Component<Props, State> {
   render() {
     if (this.state.error) {
       return (
-        <div className="flex h-screen flex-col items-center justify-center gap-3 p-4 text-center">
-          <div className="text-2xl">!</div>
+        <div role="alert" className="flex min-h-full flex-col items-center justify-center gap-3 overflow-y-auto p-4 text-center">
+          <div aria-hidden="true" className="text-2xl">!</div>
           <h2 className="text-sm font-semibold text-foreground">Something went wrong</h2>
-          <p className="text-xs text-muted-foreground">{this.state.error.message}</p>
+          <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+            Elefant ran into an unexpected problem. Your document has not been changed. Try again to reload the pane.
+          </p>
           <button
+            type="button"
             onClick={this.handleReset}
             className="rounded-md bg-primary dark:bg-primary-foreground px-4 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90"
           >

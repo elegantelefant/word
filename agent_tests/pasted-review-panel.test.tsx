@@ -161,4 +161,41 @@ describe("PastedReviewPanel", () => {
     expect(report).toHaveAttribute("href", "https://elefant.legal/resources/support");
     expect(within(report).getByRole("img", { name: "Opens outside Teams" })).toBeInTheDocument();
   });
+
+  it("cancels an in-flight review cleanly and preserves the previous result", async () => {
+    const { reviewFree } = await import("@/api/review");
+    let seenSignal: AbortSignal | undefined;
+    vi.mocked(reviewFree)
+      .mockResolvedValueOnce({ summary: "Earlier review summary.", issues: [] })
+      .mockImplementationOnce((_text, _key, _model, _instructions, signal) => {
+        seenSignal = signal;
+        return new Promise((_, reject) => {
+          signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
+        });
+      });
+
+    renderPanel();
+    const box = screen.getByPlaceholderText(/paste the text/i);
+    fireEvent.change(box, { target: { value: "The Supplier shall indemnify the Customer without limit." } });
+    fireEvent.click(screen.getByRole("button", { name: "Review Text" }));
+    expect(await screen.findByText("Earlier review summary.")).toBeInTheDocument();
+
+    // Validation failure on next attempt preserves previous result.
+    fireEvent.change(box, { target: { value: "short" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review Text" }));
+    expect(screen.getByText("Paste at least 10 characters to review.")).toBeInTheDocument();
+    expect(screen.getByText("Earlier review summary.")).toBeInTheDocument();
+
+    // Cancelling an in-flight review aborts cleanly and keeps earlier result with no error.
+    fireEvent.change(box, { target: { value: "Another valid clause to review right now." } });
+    fireEvent.click(screen.getByRole("button", { name: "Review Text" }));
+    const cancel = await screen.findByRole("button", { name: "Cancel" });
+    await waitFor(() => expect(seenSignal).toBeDefined());
+
+    fireEvent.click(cancel);
+    expect(seenSignal!.aborted).toBe(true);
+    expect(screen.getByRole("button", { name: "Review Text" })).toBeEnabled();
+    expect(screen.getByText("Earlier review summary.")).toBeInTheDocument();
+    expect(screen.queryByText(/Aborted|failed/i)).toBeNull();
+  });
 });

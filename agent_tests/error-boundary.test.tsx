@@ -24,7 +24,7 @@ describe("ErrorBoundary", () => {
     expect(screen.getByText("Child OK")).toBeInTheDocument();
   });
 
-  it("shows error fallback when child throws", () => {
+  it("shows calm, scrollable error fallback without leaking raw JS internals when child throws", () => {
     // Suppress React's console.error for expected error boundary logging
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
 
@@ -34,8 +34,12 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
 
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveClass("min-h-full", "overflow-y-auto");
+    expect(alert).not.toHaveClass("h-screen");
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
-    expect(screen.getByText("Kaboom!")).toBeInTheDocument();
+    expect(screen.getByText(/Your document has not been changed/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Kaboom!/)).not.toBeInTheDocument();
     expect(screen.getByText("Try again")).toBeInTheDocument();
 
     spy.mockRestore();

@@ -1,8 +1,10 @@
 // ABOUTME: Main layout with header, tab bar, and content area.
 // ABOUTME: Sized for Office task pane (~320px wide).
 
-import type { ReactNode } from "react";
+import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { useAuth } from "@/store/auth";
+import { getSavedToken } from "@/api/auth";
+import { BreathMark } from "@/components/BreathMark";
 import { isFullAnalysisEnabled } from "@/lib/features";
 import { planIncludes, type PlanFeature } from "@/lib/plan-features";
 
@@ -39,7 +41,29 @@ interface LayoutProps {
 }
 
 export function Layout({ activeTab, onTabChange, onSettingsClick, children }: LayoutProps) {
-  const { tier, user } = useAuth();
+  const { tier, user, loading, error, login } = useAuth();
+  const tabs = getTabs();
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>, currentId: TabId) {
+    if (!onTabChange) return;
+    const enabled = tabs.filter((tab) => !tab.disabled);
+    const currentIndex = enabled.findIndex((tab) => tab.id === currentId);
+    if (currentIndex === -1) return;
+
+    let nextTab: Tab | undefined;
+    if (event.key === "ArrowRight") nextTab = enabled[(currentIndex + 1) % enabled.length];
+    else if (event.key === "ArrowLeft") nextTab = enabled[(currentIndex - 1 + enabled.length) % enabled.length];
+    else if (event.key === "Home") nextTab = enabled[0];
+    else if (event.key === "End") nextTab = enabled[enabled.length - 1];
+    else return;
+
+    event.preventDefault();
+    if (!nextTab) return;
+    onTabChange(nextTab.id);
+    const targetIndex = tabs.findIndex((tab) => tab.id === nextTab.id);
+    tabRefs.current[targetIndex]?.focus();
+  }
 
   return (
     <div className="flex h-screen flex-col">
@@ -50,21 +74,26 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
         </div>
       </header>
 
-      {onTabChange && <nav role="tablist" className="flex border-b border-border">
-        {getTabs().map((tab) => {
+      {onTabChange && <nav role="tablist" className="flex overflow-x-auto border-b border-border">
+        {tabs.map((tab, index) => {
           // Mammoth and citation checks depend on the plan, so their locks follow /me, not sign-in (#98, #106).
           const locked = tab.paidOnly && (tier !== "paid" || (tab.feature !== undefined && !planIncludes(user, tab.feature)));
           // A locked tab still opens: its panel says, in one line, which plans include it (#97).
           const isDisabled = tab.disabled;
+          const isActive = activeTab === tab.id;
           return (
             <button
               key={tab.id}
+              ref={(el) => { tabRefs.current[index] = el; }}
+              type="button"
               role="tab"
-              aria-selected={activeTab === tab.id}
+              aria-selected={isActive}
+              tabIndex={isActive ? 0 : -1}
               onClick={() => !isDisabled && onTabChange(tab.id)}
+              onKeyDown={(event) => handleTabKeyDown(event, tab.id)}
               disabled={isDisabled}
-              className={`flex-1 items-center justify-center px-1 py-2.5 text-[11px] font-medium transition-colors ${
-                activeTab === tab.id && !isDisabled
+              className={`flex shrink-0 flex-1 items-center justify-center whitespace-nowrap px-2 py-2.5 text-[11px] font-medium transition-colors ${
+                isActive && !isDisabled
                   ? "border-b-2 border-ring text-link"
                   : isDisabled
                     ? "cursor-not-allowed text-muted-foreground/50"
@@ -76,7 +105,15 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
                 {locked && (
                   <>
                     <LockIcon />
-                    <span className="sr-only">{tier !== "paid" ? ", needs a paid plan" : tab.id === "mammoth" ? ", not switched on for your organisation" : ", not in your plan"}</span>
+                    <span className="sr-only">
+                      {tier !== "paid"
+                        ? tab.id === "citations"
+                          ? ", needs an Elefant account"
+                          : ", needs a paid plan"
+                        : tab.id === "mammoth"
+                          ? ", not switched on for your organisation"
+                          : ", not in your plan"}
+                    </span>
                   </>
                 )}
               </span>
@@ -85,7 +122,33 @@ export function Layout({ activeTab, onTabChange, onSettingsClick, children }: La
         })}
       </nav>}
 
-      <main className="flex-1 overflow-y-auto p-3">{children}</main>
+      <main className="flex-1 overflow-y-auto p-3">
+        {error && (
+          <div role="alert" className="mb-3 flex items-center justify-between gap-2 rounded-md border border-destructive/30 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void login(getSavedToken() ?? undefined)}
+              className="shrink-0 rounded border border-destructive/40 px-2 py-0.5 text-[11px] font-medium text-destructive hover:bg-destructive/15"
+            >
+              Retry
+            </button>
+          </div>
+        )}
+        {loading ? (
+          <div role="status" aria-label="Checking your account" className="space-y-3 py-2">
+            <p className="text-xs text-muted-foreground">
+              <BreathMark pending size="sm" />
+              Checking your account...
+            </p>
+            <div aria-hidden="true" className="space-y-2">
+              <div className="h-3 w-3/4 rounded bg-muted" />
+              <div className="h-3 w-1/2 rounded bg-muted" />
+              <div className="h-16 w-full rounded bg-muted" />
+            </div>
+          </div>
+        ) : children}
+      </main>
 
       <footer className="flex items-center justify-between border-t border-border px-3 py-1.5">
         <span className="text-[10px] text-muted-foreground">v{__APP_VERSION__}</span>

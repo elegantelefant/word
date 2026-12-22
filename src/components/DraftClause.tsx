@@ -25,7 +25,7 @@ interface DraftClauseProps {
   draft: (prompt: string, context: string) => Promise<string>;
   kind?: keyof typeof WORDING;
   // Optional acknowledgement before any destination notice or send; false cancels quietly.
-  beforeSend?: () => Promise<boolean>;
+  beforeSend?: (scope: string) => Promise<boolean>;
   // Where the drafter sends the text, for the send notice.
   sendsTo: Destination;
   // Why drafting cannot run yet (for example, no Gemini key); disables the button.
@@ -70,15 +70,23 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
     setNotice(null);
     setDrafted(null);
     try {
-      if (beforeSend && !await beforeSend()) return;
       if (copy) {
-        await announce(sendsTo);
+        const scope = kind === "reply" ? "draft reply prompt" : "draft clause prompt";
+        if (beforeSend && !(await beforeSend(scope))) return;
+        if (!(await announce(sendsTo))) return;
         setDrafted(await draft(description, ""));
         return;
       }
       const selected = await host.selection();
       if (!active.current) return;
-      await announce(sendsTo);
+      const scope = outlook
+        ? "draft reply prompt and email thread"
+        : selected.trim()
+          ? "draft clause prompt and selected text"
+          : "draft clause prompt";
+      if (beforeSend && !(await beforeSend(scope))) return;
+      if (!active.current) return;
+      if (!(await announce(sendsTo))) return;
       if (!active.current) return;
       const text = await draft(description, selected.trim() ? selected : "");
       // ItemChanged unmounts this draft: never insert the old reply into the new item.
@@ -158,7 +166,7 @@ export function DraftClause({ draft, beforeSend, kind = "clause", sendsTo, unava
         </div>
       )}
       {notice && <p className="text-xs text-success">{notice}</p>}
-      {(drafted || notice === insertedNotice) && <AiDisclaimer />}
+      {(drafted || notice === insertedNotice) && <AiDisclaimer subject={kind === "reply" ? "This reply" : "This draft"} />}
       {error && (
         <p className="text-xs text-destructive">
           {error}

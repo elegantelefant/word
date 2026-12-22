@@ -159,9 +159,9 @@ describe("ErrorBoundary", () => {
     expect(screen.getByText("child content")).toBeInTheDocument();
   });
 
-  it("renders fallback when child throws", () => {
+  it("renders fallback without leaking raw error messages when child throws", () => {
     const ThrowingComponent = () => {
-      throw new Error("Test error");
+      throw new TypeError("Cannot read properties of undefined (reading 'foo')");
     };
 
     // Suppress console.error for this test
@@ -173,8 +173,9 @@ describe("ErrorBoundary", () => {
       </ErrorBoundary>,
     );
 
+    expect(screen.getByRole("alert")).toHaveClass("min-h-full", "overflow-y-auto");
     expect(screen.getByText("Something went wrong")).toBeInTheDocument();
-    expect(screen.getByText("Test error")).toBeInTheDocument();
+    expect(screen.queryByText(/Cannot read properties of undefined/)).not.toBeInTheDocument();
     expect(screen.getByText("Try again")).toBeInTheDocument();
 
     spy.mockRestore();

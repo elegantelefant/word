@@ -105,6 +105,90 @@ describe("App", () => {
     expect(screen.getByText("Clauses")).toBeInTheDocument();
   });
 
+  it("preserves in-progress panel inputs across opening and closing Settings (#189)", () => {
+    render(<App />);
+    const instructions = screen.getByLabelText("Review instructions (optional)") as HTMLTextAreaElement;
+    fireEvent.change(instructions, { target: { value: "Check governing law and indemnity cap." } });
+
+    fireEvent.click(screen.getByLabelText("Settings"));
+    expect(screen.getByPlaceholderText("AIza...")).toBeInTheDocument();
+    // Main layout stays mounted but hidden/inert while Settings is open.
+    expect(screen.queryByRole("tablist")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Close"));
+    expect((screen.getByLabelText("Review instructions (optional)") as HTMLTextAreaElement).value)
+      .toBe("Check governing law and indemnity cap.");
+  });
+
+  it("supports ArrowRight, ArrowLeft, Home, End keyboard navigation and narrow-pane scroll on tabs (#189)", () => {
+    render(<App />);
+    const tablist = screen.getByRole("tablist");
+    expect(tablist).toHaveClass("overflow-x-auto");
+
+    const reviewTab = within(tablist).getByRole("tab", { name: /^Review$/ });
+    const clausesTab = within(tablist).getByRole("tab", { name: /^Clauses$/ });
+    const citationsTab = within(tablist).getByRole("tab", { name: /Citations/ });
+    const historyTab = within(tablist).getByRole("tab", { name: /^History$/ });
+
+    expect(reviewTab).toHaveClass("whitespace-nowrap");
+    expect(citationsTab).toHaveAccessibleName("Citations, needs an Elefant account");
+
+    reviewTab.focus();
+    fireEvent.keyDown(reviewTab, { key: "ArrowRight" });
+    expect(clausesTab).toHaveAttribute("aria-selected", "true");
+    expect(clausesTab).toHaveFocus();
+
+    fireEvent.keyDown(clausesTab, { key: "End" });
+    expect(historyTab).toHaveAttribute("aria-selected", "true");
+    expect(historyTab).toHaveFocus();
+
+    fireEvent.keyDown(historyTab, { key: "ArrowRight" });
+    expect(reviewTab).toHaveAttribute("aria-selected", "true");
+    expect(reviewTab).toHaveFocus();
+
+    fireEvent.keyDown(reviewTab, { key: "ArrowLeft" });
+    expect(historyTab).toHaveAttribute("aria-selected", "true");
+    expect(historyTab).toHaveFocus();
+
+    fireEvent.keyDown(historyTab, { key: "Home" });
+    expect(reviewTab).toHaveAttribute("aria-selected", "true");
+    expect(reviewTab).toHaveFocus();
+  });
+
+  it("shows auth.error Retry banner at top of main pane and loading skeleton while auth.loading is true", async () => {
+    const login = vi.fn(async () => {});
+    const { getSavedToken } = await import("@/api/auth");
+    vi.mocked(getSavedToken).mockReturnValue("saved-tok");
+    vi.mocked(useAuthProvider).mockReturnValue({
+      token: null,
+      user: null,
+      tier: "free",
+      loading: false,
+      error: "Couldn't reach Elefant to check your account.",
+      login,
+      logout: vi.fn(),
+    });
+
+    const { unmount } = render(<App />);
+    const alert = screen.getByRole("alert");
+    expect(alert).toHaveTextContent("Couldn't reach Elefant to check your account.");
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    expect(login).toHaveBeenCalledWith("saved-tok");
+    unmount();
+
+    vi.mocked(useAuthProvider).mockReturnValue({
+      token: null,
+      user: null,
+      tier: "free",
+      loading: true,
+      login,
+      logout: vi.fn(),
+    });
+    render(<App />);
+    expect(screen.getByRole("status", { name: "Checking your account" })).toBeInTheDocument();
+    expect(screen.getByText("Checking your account...")).toBeInTheDocument();
+  });
+
   it("renders paid review contract fields without inserting a recommendation", async () => {
     vi.mocked(useAuthProvider).mockReturnValue({
       token: "paid-token", user: null, tier: "paid", loading: false,

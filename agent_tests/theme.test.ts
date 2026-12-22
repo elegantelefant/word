@@ -94,6 +94,31 @@ describe("inside Word and Outlook", () => {
     followOfficeTheme(office(LIGHT_OFFICE));
     expect(window.matchMedia).not.toHaveBeenCalled();
   });
+
+  it.each(["", "#fff", "rgb(0,0,0)", "#zzzzzz", undefined as unknown as string])(
+    "ignores malformed bodyBackgroundColor %j without throwing",
+    (bodyBackgroundColor) => {
+      expect(() => followOfficeTheme(office({ bodyBackgroundColor }))).not.toThrow();
+      expect(isDark()).toBe(false);
+    },
+  );
+
+  it("ignores malformed theme change events after a valid dark theme", () => {
+    let changed: ThemeHandler = () => {};
+    followOfficeTheme(office(DARK_OFFICE, (handler) => { changed = handler; }));
+    expect(isDark()).toBe(true);
+    expect(() => changed({ officeTheme: { bodyBackgroundColor: "not-a-hex" } })).not.toThrow();
+    expect(isDark()).toBe(true);
+  });
+
+  it("never throws when Office.context is missing or throws", () => {
+    expect(() => followOfficeTheme({} as never)).not.toThrow();
+    const throwingHost = {
+      get context() { throw new Error("Office theme unavailable"); },
+    };
+    expect(() => followOfficeTheme(throwingHost as never)).not.toThrow();
+    expect(isDark()).toBe(false);
+  });
 });
 
 describe("inside the Teams tab", () => {

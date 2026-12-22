@@ -17,6 +17,8 @@ import { getSelectedText, insertText, isOfficeReady } from "@/lib/office";
 import { useRefreshOnActive } from "@/hooks/useRefreshOnActive";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { planIncludes } from "@/lib/plan-features";
+import { useSendNotice } from "@/components/SendNotice";
+import { AiDisclaimer } from "@/components/AiDisclaimer";
 
 const MAMMOTH_NOT_ENABLED = "Mammoth deep research isn't switched on for your organisation yet. Email ping@elefant.legal with your organisation name and we'll enable it.";
 
@@ -38,11 +40,30 @@ const PRIORITIES: { value: RequestPriority; label: string }[] = [
 const STATUS_COLORS: Record<string, string> = {
   draft: "bg-muted text-muted-foreground",
   pending: "bg-warning/15 text-foreground",
+  assigned: "bg-info/15 text-info",
   in_progress: "bg-info/15 text-info",
+  awaiting_review: "bg-warning/15 text-foreground",
   completed: "bg-success/10 text-success",
   failed: "bg-destructive/15 text-destructive",
   cancelled: "bg-muted text-muted-foreground",
 };
+
+const STATUS_LABELS: Record<string, string> = {
+  draft: "Draft",
+  pending: "Pending",
+  assigned: "Assigned",
+  in_progress: "In progress",
+  awaiting_review: "Awaiting review",
+  completed: "Completed",
+  failed: "Failed",
+  cancelled: "Cancelled",
+};
+
+function formatStatus(status: string): string {
+  if (STATUS_LABELS[status]) return STATUS_LABELS[status];
+  const words = status.replace(/_/g, " ").trim();
+  return words ? words[0]!.toUpperCase() + words.slice(1) : status;
+}
 
 export function MammothPanel({ active = true }: { active?: boolean }) {
   const { tier, token, user } = useAuth();
@@ -60,20 +81,34 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
   const [view, setView] = useState<"create" | "list">("list");
   const [requests, setRequests] = useState<LegalRequest[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [refreshError, setRefreshError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
 
   const begin = useLatestRequest();
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async ({ afterCreate = false } = {}) => {
     const isLatest = begin();
     setLoading(true);
-    setError(null);
+    setRefreshError(null);
+    if (!afterCreate) setJustSubmitted(false);
 
     try {
       const result = await listLegalRequests(token);
-      if (isLatest()) setRequests(result);
+      if (isLatest()) {
+        setRequests(result);
+        setJustSubmitted(false);
+      }
     } catch (err) {
-      if (isLatest()) setError(err instanceof Error ? err.message : "Failed to load requests");
+      if (isLatest()) {
+        setRefreshError(
+          afterCreate
+            ? "Your request was submitted, but the request list couldn't be refreshed. Click Refresh to check."
+            : err instanceof Error
+              ? err.message
+              : "Failed to load requests",
+        );
+      }
     } finally {
       if (isLatest()) setLoading(false);
     }
@@ -86,6 +121,7 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
       {/* View toggle */}
       <div className="flex gap-2">
         <button
+          type="button"
           onClick={() => setView("list")}
           className={`rounded px-2 py-1 text-xs font-medium ${
             view === "list" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
@@ -95,7 +131,11 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
         </button>
         {canLodge && (
           <button
-            onClick={() => setView("create")}
+            type="button"
+            onClick={() => {
+              setJustSubmitted(false);
+              setView("create");
+            }}
             className={`rounded px-2 py-1 text-xs font-medium ${
               view === "create" ? "bg-accent/15 text-accent" : "bg-muted text-muted-foreground hover:bg-input"
             }`}
@@ -115,47 +155,66 @@ function MammothContent({ token, active, canLodge }: { token: string; active: bo
       </div>
 
       {!canLodge && <p className="text-xs text-muted-foreground">{MAMMOTH_NOT_ENABLED}</p>}
-      {error && <p className="text-xs text-destructive">{error}</p>}
 
       {canLodge && view === "create" ? (
         <CreateForm
           token={token}
           onCreated={() => {
+            setJustSubmitted(true);
             setView("list");
-            refresh();
+            void refresh({ afterCreate: true });
           }}
         />
       ) : (
-        <RequestList requests={requests} loading={loading} onError={setError} />
+        <>
+          {justSubmitted && !refreshError && (
+            <p role="status" className="text-xs text-success">Request submitted.</p>
+          )}
+          {refreshError && <p role="alert" className="text-xs text-destructive">{refreshError}</p>}
+          {actionError && <p role="alert" className="text-xs text-destructive">{actionError}</p>}
+          <RequestList requests={requests} loading={loading} onError={setActionError} />
+        </>
       )}
     </div>
   );
 }
 
 function CreateForm({ token, onCreated }: { token: string; onCreated: () => void }) {
+  const announce = useSendNotice();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [requestType, setRequestType] = useState<RequestType>("review");
   const [priority, setPriority] = useState<RequestPriority>("normal");
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   async function attachSelection() {
-    if (!isOfficeReady()) return;
-    const text = await getSelectedText();
-    if (text) {
+    setSubmitError(null);
+    if (!isOfficeReady()) {
+      setSubmitError("Attaching text needs Microsoft Word: open Elefant from the Word ribbon.");
+      return;
+    }
+    try {
+      const text = (await getSelectedText()).trim();
+      if (!text) {
+        setSubmitError("Select some text in your document to attach it.");
+        return;
+      }
       setDescription((prev) => (prev ? `${prev}\n\n---\n\n${text}` : text));
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : "Couldn't read the selected text from Word.");
     }
   }
 
   async function handleSubmit() {
     if (!title.trim()) {
-      setError("Title is required.");
+      setSubmitError("Title is required.");
       return;
     }
     setSubmitting(true);
-    setError(null);
+    setSubmitError(null);
     try {
+      if (!(await announce("elefant"))) return;
       await createLegalRequest(
         { requestType: requestType, title, description: description || undefined, priority },
         token,
@@ -163,9 +222,10 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
       onCreated();
     } catch (err) {
       if (err instanceof ApiError && err.status === 403) {
-        setError(MAMMOTH_NOT_ENABLED);
+        setSubmitError(MAMMOTH_NOT_ENABLED);
       } else {
-        setError(err instanceof Error ? err.message : "Failed to create request");
+        const message = err instanceof Error ? err.message : "Failed to create request";
+        setSubmitError(`Couldn't submit request: ${message}`);
       }
     } finally {
       setSubmitting(false);
@@ -213,16 +273,18 @@ function CreateForm({ token, onCreated }: { token: string; onCreated: () => void
       />
 
       <button
-        onClick={attachSelection}
+        type="button"
+        onClick={() => void attachSelection()}
         className="text-xs text-link hover:underline"
       >
         Attach selected text from document
       </button>
 
-      {error && <p className="text-xs text-destructive">{error}</p>}
+      {submitError && <p role="alert" className="text-xs text-destructive">{submitError}</p>}
 
       <button
-        onClick={handleSubmit}
+        type="button"
+        onClick={() => void handleSubmit()}
         disabled={submitting}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
@@ -263,7 +325,7 @@ function RequestList({ requests, loading, onError }: {
             <span className="text-xs font-medium text-foreground">{req.title}</span>
             <span className={`rounded px-1.5 py-0.5 text-[10px] font-medium ${STATUS_COLORS[req.status] ?? "bg-muted"}`}>
               {(req.status === "pending" || req.status === "in_progress") && <BreathMark pending size="sm" />}
-              {req.status}
+              {formatStatus(req.status)}
             </span>
           </div>
           <div className="mt-1 flex gap-2 text-[10px] text-muted-foreground">
@@ -293,6 +355,7 @@ function RequestList({ requests, loading, onError }: {
                   >
                     Insert at cursor
                   </button>
+                  <AiDisclaimer subject="This result" />
                 </div>
               )}
             </div>

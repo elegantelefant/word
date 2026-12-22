@@ -62,7 +62,7 @@ function OwnKeyDrafting({ copy }: { copy?: boolean }) {
       <DraftClause
         copy={copy}
         sendsTo="google"
-        beforeSend={() => confirmGoogleSend(settings.apiKey)}
+        beforeSend={(scope) => confirmGoogleSend(settings.apiKey, scope)}
         draft={draftWithOwnKey}
         unavailable={settings.apiKey ? undefined : "Add your Gemini API key in Settings to draft."}
       />
@@ -97,6 +97,7 @@ function ClausesContent({
   const announce = useSendNotice();
   const [activeDb, setActiveDb] = useState<string | null>(null);
   const [clauses, setClauses] = useState<Clause[]>([]);
+  const [suggestions, setSuggestions] = useState<Clause[] | null>(null);
   const [search, setSearch] = useState("");
   const [loadingDatabases, setLoadingDatabases] = useState(false);
   const [loadingClauses, setLoadingClauses] = useState(false);
@@ -134,7 +135,10 @@ function ClausesContent({
 
     try {
       const result = await listClauses(activeDb, token);
-      if (isLatest()) setClauses(result);
+      if (isLatest()) {
+        setClauses(result);
+        setSuggestions(null);
+      }
     } catch (err) {
       if (isLatest()) setError(err instanceof Error ? err.message : "Failed to load clauses");
     } finally {
@@ -148,13 +152,22 @@ function ClausesContent({
   useRefreshOnActive(active && Boolean(activeDb), refreshClauses, [activeDb, token]);
   const loading = loadingDatabases || loadingClauses;
 
+  const activeDbName = databases.find((db) => db.id === activeDb)?.name ?? null;
+  const visibleClauses = suggestions ?? clauses;
+
   const filtered = search
-    ? clauses.filter(
+    ? visibleClauses.filter(
         (c) =>
           c.name.toLowerCase().includes(search.toLowerCase()) ||
           c.content.toLowerCase().includes(search.toLowerCase()),
       )
-    : clauses;
+    : visibleClauses;
+
+  function handleClearSuggestions() {
+    setSuggestions(null);
+    setExpanded(null);
+    setError(null);
+  }
 
   async function handleInsert(text: string) {
     if (!isOfficeReady()) return;
@@ -166,7 +179,11 @@ function ClausesContent({
   }
 
   async function handleSuggest() {
-    if (!activeDb || !isOfficeReady()) return;
+    if (!activeDb) return;
+    if (!isOfficeReady()) {
+      setError("Suggesting clauses needs Microsoft Word: open Elefant from the Word ribbon.");
+      return;
+    }
     const isLatest = beginClauses();
     setLoadingClauses(true);
     setError(null);
@@ -181,10 +198,11 @@ function ClausesContent({
         setError("Select no more than 10,000 characters to suggest clauses.");
         return;
       }
-      await announce("elefant");
-      const suggestions = await suggestClause(activeDb, selected, token);
+      if (!(await announce("elefant"))) return;
       if (!isLatest()) return;
-      setClauses(suggestions);
+      const suggested = await suggestClause(activeDb, selected, token);
+      if (!isLatest()) return;
+      setSuggestions(suggested);
       setSearch("");
       setExpanded(null);
     } catch (err) {
@@ -212,7 +230,10 @@ function ClausesContent({
       {databases.length > 1 && (
         <select
           value={activeDb ?? ""}
-          onChange={(e) => setActiveDb(e.target.value)}
+          onChange={(e) => {
+            setSuggestions(null);
+            setActiveDb(e.target.value);
+          }}
           className="w-full rounded border border-input px-2 py-1.5 text-xs focus:border-ring focus:outline-none"
         >
           {databases.map((db) => (
@@ -231,6 +252,22 @@ function ClausesContent({
       >
         Suggest from selection
       </button>
+
+      {suggestions !== null && (
+        <div role="status" className="flex items-center justify-between gap-2 rounded border border-border bg-muted/40 px-2 py-1 text-[11px] text-muted-foreground">
+          <span>
+            Showing {suggestions.length} suggestion{suggestions.length === 1 ? "" : "s"} for selected text
+            {activeDbName ? ` in ${activeDbName}` : ""}.
+          </span>
+          <button
+            type="button"
+            onClick={handleClearSuggestions}
+            className="shrink-0 font-medium text-link hover:underline"
+          >
+            Clear
+          </button>
+        </div>
+      )}
 
       {/* Search */}
       <input
@@ -277,7 +314,11 @@ function ClausesContent({
         ))}
         {!loading && filtered.length === 0 && (
           <p className="py-4 text-center text-xs text-muted-foreground">
-            {search ? "No matching clauses." : "No clauses in this database."}
+            {search
+              ? "No matching clauses."
+              : suggestions !== null
+                ? "No suggested clauses for this selection."
+                : "No clauses in this database."}
           </p>
         )}
       </div>
