@@ -1,5 +1,5 @@
 // ABOUTME: The approved Google terms notice and a fail-closed gate for BYOK sends.
-// ABOUTME: Remembers acceptance by key fingerprint through the settings store.
+// ABOUTME: Remembers acceptance by key fingerprint through the settings store, with a session fallback when storage is blocked.
 
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,7 +7,22 @@ import { acknowledgeGoogleKey, googleKeyHash, hasGoogleAcknowledgement } from "@
 import { useHost } from "@/store/host";
 import { signInNeedsClick } from "@/api/auth";
 
-export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onCancel: () => void }) {
+// Session-memory fallback populated only when localStorage is blocked (e.g. strict iframe sandboxes).
+const sessionAcknowledgements = new Set<string>();
+
+export function resetGoogleNoticeSession(): void {
+  sessionAcknowledgements.clear();
+}
+
+export function GoogleNotice({
+  onAccept,
+  onCancel,
+  scope,
+}: {
+  onAccept: () => void;
+  onCancel: () => void;
+  scope?: string;
+}) {
   const host = useHost();
   const hostName = signInNeedsClick() ? "Teams" : host.noun === "message" ? "Outlook" : "Word";
   const title = useId();
@@ -42,6 +57,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
         <h2 id={title} className="text-sm font-semibold text-foreground">Before you send this to Google</h2>
         <div id={body} className="space-y-3 text-xs leading-relaxed text-muted-foreground">
           <p>This free review or draft runs on your own Google Gemini key. Your key and the text you provide go straight from {hostName} to Google, not to Elefant.</p>
+          {scope && <p className="font-medium text-foreground">This request sends: {scope}.</p>}
           <p>
             If your key is unpaid, Google may use what you send to improve its products, and its reviewers may read it. For client work, use a{" "}
             <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noopener noreferrer" className="text-link underline">paid-tier key</a>.
@@ -58,7 +74,7 @@ export function GoogleNotice({ onAccept, onCancel }: { onAccept: () => void; onC
 }
 
 export function useGoogleNotice() {
-  const [asking, setAsking] = useState(false);
+  const [asking, setAsking] = useState<{ scope?: string } | null>(null);
   const pending = useRef<{ hash: string; resolve: (accepted: boolean) => void } | null>(null);
   const mounted = useRef(false);
 
@@ -71,16 +87,16 @@ export function useGoogleNotice() {
     };
   }, []);
 
-  async function confirmGoogleSend(apiKey: string): Promise<boolean> {
+  async function confirmGoogleSend(apiKey: string, scope?: string): Promise<boolean> {
     if (!apiKey) return false;
     const hash = await googleKeyHash(apiKey);
     if (!mounted.current) return false;
-    if (hasGoogleAcknowledgement(hash)) return true;
+    if (hasGoogleAcknowledgement(hash) || sessionAcknowledgements.has(hash)) return true;
     // A second action must never release an earlier unacknowledged send.
     pending.current?.resolve(false);
     return new Promise<boolean>((resolve) => {
       pending.current = { hash, resolve };
-      setAsking(true);
+      setAsking({ scope });
     });
   }
 
@@ -91,17 +107,17 @@ export function useGoogleNotice() {
       try {
         acknowledgeGoogleKey(request.hash);
       } catch {
-        // Blocked storage cannot turn an unremembered acknowledgement into a send.
-        accepted = false;
+        // Blocked storage falls back to session memory so BYOK remains usable for this session.
+        sessionAcknowledgements.add(request.hash);
       }
     }
     pending.current = null;
-    setAsking(false);
+    setAsking(null);
     request.resolve(accepted);
   }
 
   return {
     confirmGoogleSend,
-    googleNotice: asking ? <GoogleNotice onAccept={() => finish(true)} onCancel={() => finish(false)} /> : null,
+    googleNotice: asking ? <GoogleNotice scope={asking.scope} onAccept={() => finish(true)} onCancel={() => finish(false)} /> : null,
   };
 }

@@ -131,7 +131,7 @@ test.describe("Settings panel", () => {
     // Open settings
     await page.locator("footer").getByRole("button", { name: "Settings" }).click();
     await expect(page.getByText("API Key (BYOK)")).toBeVisible();
-    await expect(page.getByText("Model")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Model" })).toBeVisible();
 
     // Close settings
     await page.getByRole("button", { name: "Close" }).click();

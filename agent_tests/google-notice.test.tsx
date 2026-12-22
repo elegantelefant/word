@@ -16,7 +16,7 @@ import type { MeResponse } from "@/types/api";
 import { reviewFree, reviewPaid } from "@/api/review";
 import { draftClause } from "@/api/clauses";
 import { runDraft, runReply } from "@/lib/agent";
-import { GoogleNotice } from "@/components/GoogleNotice";
+import { GoogleNotice, resetGoogleNoticeSession } from "@/components/GoogleNotice";
 import { setClickOnlySignIn } from "@/api/auth";
 
 const host = vi.hoisted(() => ({
@@ -88,6 +88,7 @@ function send(flow: typeof flows[number]) {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetGoogleNoticeSession();
   vi.stubGlobal("crypto", webcrypto);
   localStorage.clear();
   // The older destination notice is independent of the Google terms acknowledgement.
@@ -97,7 +98,7 @@ beforeEach(() => {
   host.noun = "document";
   setClickOnlySignIn(null);
 });
-afterEach(() => { vi.unstubAllGlobals(); setClickOnlySignIn(null); });
+afterEach(() => { vi.unstubAllGlobals(); setClickOnlySignIn(null); resetGoogleNoticeSession(); });
 
 it.each(["Word", "Outlook", "Teams"])("names %s in the Google data-use notice", (name) => {
   host.noun = name === "Outlook" ? "message" : "document";
@@ -208,5 +209,46 @@ describe.each([
     // One screen per destination: the Google notice is the only one before a BYOK send (#116).
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("On its way to Google, with your key")).toBeInTheDocument();
+  });
+});
+
+describe("scope-accurate GoogleNotice and blocked storage fallback (#189)", () => {
+  it("shows the actual task and scope for clause drafting, copy drafting, mail reply, mail summary, and pasted review", async () => {
+    const cases = [
+      { flow: flows[2], expected: "This request sends: draft clause prompt and selected text." },
+      { flow: { ...flows[2], name: "copy draft", Panel: () => <ClauseDrafting copy /> }, expected: "This request sends: draft clause prompt." },
+      { flow: flows[3], composing: true, noun: "message", expected: "This request sends: draft reply prompt and email thread." },
+      { flow: flows[4], composing: false, noun: "message", expected: "This request sends: email thread for summary." },
+      { flow: flows[1], expected: "This request sends: pasted text for review." },
+    ];
+
+    for (const c of cases) {
+      localStorage.clear();
+      localStorage.setItem("elefant_send_ack_google", "1");
+      host.composing = Boolean(c.composing);
+      host.noun = c.noun ?? "document";
+      const view = render(pane(c.flow));
+      send(c.flow);
+      const dialog = await screen.findByRole("dialog", { name: HEADING });
+      expect(dialog).toHaveTextContent(c.expected);
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      view.unmount();
+    }
+  });
+
+  it("falls back to session memory when localStorage is blocked so BYOK still sends once acknowledged", async () => {
+    vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new DOMException("blocked", "SecurityError"); });
+
+    render(pane(flows[2]));
+    send(flows[2]);
+    fireEvent.click(await screen.findByRole("button", { name: "I understand" }));
+    await waitFor(() => expect(runDraft).toHaveBeenCalledTimes(1));
+
+    // Second send in the same session does not re-prompt even though storage stays blocked.
+    send(flows[2]);
+    await waitFor(() => expect(runDraft).toHaveBeenCalledTimes(2));
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 });

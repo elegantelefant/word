@@ -52,6 +52,21 @@ describe("TeamsApp", () => {
     render(<TeamsApp />);
     expect(screen.queryByText("Elefant", { exact: true })).not.toBeInTheDocument();
   });
+
+  it("preserves pasted text and draft prompt across opening and closing Settings", () => {
+    render(<TeamsApp />);
+    const pasteBox = screen.getByLabelText("Paste the text to review") as HTMLTextAreaElement;
+    const draftBox = screen.getByLabelText("Draft a clause") as HTMLTextAreaElement;
+    fireEvent.change(pasteBox, { target: { value: "Indemnity clause draft to review." } });
+    fireEvent.change(draftBox, { target: { value: "Limitation of liability" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Settings & sign in" }));
+    expect(screen.getByPlaceholderText("AIza...")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText("Close"));
+    expect((screen.getByLabelText("Paste the text to review") as HTMLTextAreaElement).value).toBe("Indemnity clause draft to review.");
+    expect((screen.getByLabelText("Draft a clause") as HTMLTextAreaElement).value).toBe("Limitation of liability");
+  });
 });
 
 describe("teams.html", () => {

@@ -28,6 +28,7 @@ describe("entry point mount", () => {
       }
     });
     vi.clearAllMocks();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.unstubAllEnvs();
     document.body.innerHTML = "";
@@ -69,6 +70,51 @@ describe("entry point mount", () => {
     act(() => { ready({ host, platform: "PC" }); });
     expect(createRoot).toHaveBeenCalledOnce();
     expect(document.getElementById("root")!.textContent).toBe(expected);
+  });
+
+  it("mounts an accessible recovery fallback if Office.onReady stalls past 8000ms, and recovers if it fires later", async () => {
+    vi.useFakeTimers();
+    let ready!: (info: { host: unknown; platform: unknown }) => void;
+    const office = { onReady: vi.fn((callback: typeof ready) => { ready = callback; }) };
+    vi.resetModules();
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("Office", office);
+    document.body.innerHTML = '<div id="root"></div>';
+
+    const { OFFICE_READY_TIMEOUT_MS } = await import("../src/main");
+    expect(OFFICE_READY_TIMEOUT_MS).toBe(8000);
+    expect(createRoot).not.toHaveBeenCalled();
+
+    act(() => { vi.advanceTimersByTime(OFFICE_READY_TIMEOUT_MS); });
+    expect(createRoot).toHaveBeenCalledOnce();
+    const alert = document.querySelector('[role="alert"]');
+    expect(alert).not.toBeNull();
+    expect(alert!.textContent).toMatch(/Couldn't connect to Office/i);
+    expect(alert!.querySelector("button")!.textContent).toBe("Reload");
+
+    // Late Office.onReady recovers on the same root without calling createRoot again.
+    act(() => { ready({ host: "Word", platform: "PC" }); });
+    expect(createRoot).toHaveBeenCalledOnce();
+    expect(document.getElementById("root")!.textContent).toBe("word-pane");
+  });
+
+  it("shows an offline error state instead of LandingPage when Office.js is missing inside an Office iframe", async () => {
+    vi.resetModules();
+    vi.stubEnv("DEV", false);
+    vi.stubGlobal("Office", undefined);
+    const topDescriptor = Object.getOwnPropertyDescriptor(window, "top");
+    Object.defineProperty(window, "top", { configurable: true, value: {} });
+    try {
+      document.body.innerHTML = '<div id="root"></div>';
+      await act(async () => { await import("../src/main"); });
+      expect(createRoot).toHaveBeenCalledOnce();
+      const alert = document.querySelector('[role="alert"]');
+      expect(alert).not.toBeNull();
+      expect(alert!.textContent).toMatch(/offline/i);
+      expect(document.getElementById("root")!.textContent).not.toBe("landing-page");
+    } finally {
+      if (topDescriptor) Object.defineProperty(window, "top", topDescriptor);
+    }
   });
 });
 

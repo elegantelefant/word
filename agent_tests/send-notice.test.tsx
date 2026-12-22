@@ -167,6 +167,41 @@ describe("the one-time screen under pressure", () => {
     fireEvent.click(screen.getByRole("button", { name: "send" }));
     expect(await screen.findByRole("button", { name: "Continue" })).toHaveFocus();
   });
+
+  it("cancels cleanly via Cancel button without sending, showing toast, or persisting acceptance (#189)", async () => {
+    const results: boolean[] = [];
+    function TrackingSender() {
+      const announce = useSendNotice();
+      return <button onClick={() => void announce("elefant").then((ok) => results.push(ok))}>send</button>;
+    }
+    render(<SendNoticeProvider><TrackingSender /></SendNoticeProvider>);
+
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+
+    await vi.waitFor(() => expect(results).toEqual([false]));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
+    expect(localStorage.getItem("elefant_send_ack_elefant")).toBeNull();
+
+    // Still asks on next attempt since previous one was cancelled.
+    fireEvent.click(screen.getByRole("button", { name: "send" }));
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("cancels cleanly on Escape key without sending or remembering acceptance (#189)", async () => {
+    const fetchSpy = vi.spyOn(globalThis, "fetch");
+    renderPane({ signedIn: true });
+    summarise();
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(await screen.findByRole("button", { name: "Summarise this thread" })).toBeEnabled();
+    expect(localStorage.getItem("elefant_send_ack_elefant")).toBeNull();
+  });
 });
 
 describe("without the provider", () => {

@@ -183,18 +183,18 @@ describe("panel busy labels", () => {
   });
 
   it.each([
-    { name: "history", Panel: HistoryPanel, key: "jobs", busy: ["queued", "running"] },
-    { name: "requests", Panel: MammothPanel, key: "requests", busy: ["pending", "in_progress"] },
-  ])("pairs only waiting $name statuses with marks", async ({ Panel, key, busy }) => {
-    const statuses = [...busy, "completed", "failed"];
+    { name: "history", Panel: HistoryPanel, key: "jobs", busy: ["queued", "running"], done: ["completed", "failed"], busyLabels: ["queued", "running"], doneLabels: ["completed", "failed"] },
+    { name: "requests", Panel: MammothPanel, key: "requests", busy: ["pending", "in_progress"], done: ["completed", "failed"], busyLabels: ["Pending", "In progress"], doneLabels: ["Completed", "Failed"] },
+  ])("pairs only waiting $name statuses with marks", async ({ Panel, key, busy, done, busyLabels, doneLabels }) => {
+    const statuses = [...busy, ...done];
     vi.mocked(fetch).mockResolvedValueOnce(new Response(JSON.stringify({ [key]: statuses.map((status, index) => ({
       id: String(index), type: "review", requestType: "review", title: `Request ${index}`, status, createdAt: "2026-12-11T12:00:00Z",
     })) })));
     renderPanel(<Panel />);
-    await screen.findByText(busy[0]!);
-    for (const status of busy) expectWaitMark(status);
-    for (const status of ["completed", "failed"]) {
-      expect(screen.getByText(status).querySelector('[data-test="breath-mark"]')).toBeNull();
+    await screen.findByText(busyLabels[0]!);
+    for (const label of busyLabels) expectWaitMark(label);
+    for (const label of doneLabels) {
+      expect(screen.getByText(label).querySelector('[data-test="breath-mark"]')).toBeNull();
     }
   });
 });

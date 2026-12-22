@@ -1,5 +1,5 @@
 // ABOUTME: The state every task pane shares — BYOK settings, Elefant sign-in, the Settings overlay.
-// ABOUTME: Word's App and Outlook's OutlookApp both render inside it; the overlay replaces the pane while open.
+// ABOUTME: Word's App and Outlook's OutlookApp both render inside it; children stay mounted while Settings is open.
 
 import { useState, useCallback, useMemo, type ReactNode } from "react";
 import { SettingsPanel } from "./SettingsPanel";
@@ -32,7 +32,10 @@ export function Providers({ children }: { children: (openSettings: () => void) =
     <SettingsContext value={settingsValue}>
       <AuthContext value={auth}>
         <UIContext value={uiValue}>
-          {showSettings ? <SettingsPanel onClose={() => setShowSettings(false)} /> : children(openSettings)}
+          <div hidden={showSettings} inert={showSettings} className={showSettings ? "hidden" : "contents"}>
+            {children(openSettings)}
+          </div>
+          {showSettings && <SettingsPanel onClose={() => setShowSettings(false)} />}
         </UIContext>
       </AuthContext>
     </SettingsContext>

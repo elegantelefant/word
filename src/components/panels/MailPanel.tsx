@@ -11,6 +11,7 @@ import { useSendNotice } from "@/components/SendNotice";
 import { useGoogleNotice } from "@/components/GoogleNotice";
 import { CitationsPanel } from "./CitationsPanel";
 import { DraftClause } from "@/components/DraftClause";
+import { AiDisclaimer } from "@/components/AiDisclaimer";
 import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { ApiError } from "@/api/client";
 import { draftClause } from "@/api/clauses";
@@ -69,7 +70,7 @@ function Reply() {
       <DraftClause
         kind="reply"
         sendsTo="google"
-        beforeSend={() => confirmGoogleSend(settings.apiKey)}
+        beforeSend={(scope) => confirmGoogleSend(settings.apiKey, scope)}
         draft={replyWithOwnKey}
         unavailable={settings.apiKey ? undefined : "Add your Gemini API key in Settings to draft."}
       />
@@ -111,14 +112,14 @@ function ThreadSummary() {
     setError(null);
     setPlanLimit(false);
     try {
-      if (!signedIn && !await confirmGoogleSend(settings.apiKey)) return;
+      if (!signedIn && !(await confirmGoogleSend(settings.apiKey, "email thread for summary"))) return;
       const thread = await host.body();
       if (!active.current) return;
       if (!thread.trim()) {
         setError("This message doesn't have any text to summarise.");
         return;
       }
-      await announce(signedIn ? "elefant" : "google");
+      if (!(await announce(signedIn ? "elefant" : "google"))) return;
       if (!active.current) return;
       if (!signedIn) {
         cancel.current = new AbortController();
@@ -170,7 +171,12 @@ function ThreadSummary() {
       )}
       {unavailable && <p className="text-xs text-muted-foreground">Add your Gemini API key in Settings to summarise.</p>}
       {note && <p className="text-xs text-muted-foreground">{note}</p>}
-      {summary !== null && <p role="status" className="whitespace-pre-wrap text-xs text-foreground">{summary}</p>}
+      {summary !== null && (
+        <>
+          <p role="status" className="whitespace-pre-wrap text-xs text-foreground">{summary}</p>
+          <AiDisclaimer subject="This summary" />
+        </>
+      )}
       {error && (
         <p role="alert" className="text-xs text-destructive">
           {error}
