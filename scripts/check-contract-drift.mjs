@@ -35,6 +35,8 @@ const MANIFEST = [
   { tsFile: "src/api/clauses.ts", tsType: "ClauseDatabaseListResponse", schema: "ClauseDatabaseListResponse", fields: ["databases"] },
   { tsFile: "src/api/clauses.ts", tsType: "ClauseListResponse", schema: "ClauseListResponse", fields: ["clauses"] },
   { tsFile: "src/api/mammoth.ts", tsType: "LegalRequestListResponse", schema: "LegalRequestListResponse", fields: ["requests", "total"] },
+  // src/api/citations.ts parses CitationResultItem with Zod (CitationFinding is also pinned in architecture-guards.test.ts).
+  { schema: "CitationResultItem", fields: ["citation", "status", "sourceUrl"] },
 ];
 
 /** Resolve local interfaces and aliases through the committed generated contract. */
@@ -68,7 +70,8 @@ function setDiff(a, b) {
 
 function main() {
   const spec = JSON.parse(readFileSync(join(ROOT, "openapi.json"), "utf8"));
-  const program = ts.createProgram([...new Set(MANIFEST.map((entry) => join(ROOT, entry.tsFile)))], {
+  const tsFiles = [...new Set(MANIFEST.filter((entry) => entry.tsFile).map((entry) => join(ROOT, entry.tsFile)))];
+  const program = ts.createProgram(tsFiles, {
     noEmit: true,
     baseUrl: ROOT,
     paths: { "@/*": ["src/*"] },
@@ -81,26 +84,30 @@ function main() {
   const failures = [];
 
   for (const entry of MANIFEST) {
-    const { fields: tsFields, localInterface } = extractTypeFields(program, checker, entry.tsFile, entry.tsType);
     const contractFields = schemaFields(spec, entry.schema);
 
-    // Handwritten interfaces pin their complete field set. Aliases may select a
-    // schema subset, but must expose every consumed field and only contract keys.
-    const tsVsManifest = localInterface
-      ? [...setDiff(tsFields, entry.fields), ...setDiff(entry.fields, tsFields)]
-      : [...setDiff(tsFields, contractFields), ...setDiff(entry.fields, tsFields)];
-    if (tsVsManifest.length > 0) {
-      failures.push(
-        `${entry.tsFile}: interface ${entry.tsType} fields [${tsFields.join(", ")}] ` +
-          `no longer match the manifest [${entry.fields.join(", ")}] (diff: ${tsVsManifest.join(", ")})`,
-      );
+    if (entry.tsFile) {
+      const { fields: tsFields, localInterface } = extractTypeFields(program, checker, entry.tsFile, entry.tsType);
+
+      // Handwritten interfaces pin their complete field set. Aliases may select a
+      // schema subset, but must expose every consumed field and only contract keys.
+      const tsVsManifest = localInterface
+        ? [...setDiff(tsFields, entry.fields), ...setDiff(entry.fields, tsFields)]
+        : [...setDiff(tsFields, contractFields), ...setDiff(entry.fields, tsFields)];
+      if (tsVsManifest.length > 0) {
+        failures.push(
+          `${entry.tsFile}: interface ${entry.tsType} fields [${tsFields.join(", ")}] ` +
+            `no longer match the manifest [${entry.fields.join(", ")}] (diff: ${tsVsManifest.join(", ")})`,
+        );
+      }
     }
 
     const manifestVsContract = setDiff(entry.fields, contractFields);
     if (manifestVsContract.length > 0) {
+      const target = entry.tsFile ? `${entry.tsType} in ${entry.tsFile}` : entry.schema;
       failures.push(
         `${entry.schema}: manifest field(s) [${manifestVsContract.join(", ")}] no longer exist on the ` +
-          `contract schema (has: [${contractFields.join(", ")}]) — ${entry.tsType} in ${entry.tsFile} is stale`,
+          `contract schema (has: [${contractFields.join(", ")}]) — ${target} is stale`,
       );
     }
   }
