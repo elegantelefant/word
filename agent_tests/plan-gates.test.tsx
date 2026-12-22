@@ -214,3 +214,10 @@ describe("Citations tab (#106)", () => {
     expect(screen.getByRole("tab", { name: /Citations/ })).toHaveAccessibleName("Citations");
   });
 });
+
+describe("Files tab (#167)", () => {
+  it("is unlocked for any signed-in Elefant account", () => {
+    renderSignedIn(<Layout activeTab="review" onTabChange={() => {}} onSettingsClick={() => {}}><div /></Layout>, LITE_ME);
+    expect(screen.getByRole("tab", { name: /Files/ })).toHaveAccessibleName("Files");
+  });
+});
