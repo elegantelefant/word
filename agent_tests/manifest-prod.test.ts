@@ -92,7 +92,19 @@ describe("production manifest metadata", () => {
     }
   });
 
-  it("uses a semver package version", () => {
-    expect(packageJson.version).toBe("0.1.0");
+  it.each(["manifest.prod.xml", "manifest.xml"])("%s allows Elefant and OAuth identity provider domains", (name) => {
+    const manifest = readFileSync(resolve(process.cwd(), name), "utf8");
+    const document = new DOMParser().parseFromString(manifest, "application/xml");
+    expect(document.querySelector("parsererror")).toBeNull();
+    expect(Array.from(document.querySelectorAll("AppDomains > AppDomain"), (domain) => domain.textContent)).toEqual([
+      "https://elefant.legal",
+      "https://accounts.google.com",
+      "https://login.microsoftonline.com",
+      "https://login.live.com",
+    ]);
+  });
+
+  it("uses a semver package version matching the production manifest", () => {
+    expect(packageJson.version).toBe("1.0.2");
   });
 });

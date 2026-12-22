@@ -11,6 +11,8 @@ export interface LocalHistoryItem {
   timestamp: string;
 }
 
+let memoryHistory: LocalHistoryItem[] | null = null;
+
 export function addToLocalHistory(item: Omit<LocalHistoryItem, "id" | "timestamp">): void {
   const history = getLocalHistory();
   history.unshift({
@@ -19,12 +21,22 @@ export function addToLocalHistory(item: Omit<LocalHistoryItem, "id" | "timestamp
     timestamp: new Date().toISOString(),
   });
   if (history.length > MAX_LOCAL_ITEMS) history.length = MAX_LOCAL_ITEMS;
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+  try {
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(history));
+    memoryHistory = null;
+  } catch {
+    // Keep history in memory for this session when storage is blocked.
+    memoryHistory = history;
+  }
 }
 
 export function getLocalHistory(): LocalHistoryItem[] {
+  if (memoryHistory !== null) {
+    return memoryHistory.map((item) => ({ ...item }));
+  }
   try {
-    return JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
+    const parsed: unknown = JSON.parse(localStorage.getItem(HISTORY_KEY) ?? "[]");
+    return Array.isArray(parsed) ? (parsed as LocalHistoryItem[]) : [];
   } catch {
     return [];
   }

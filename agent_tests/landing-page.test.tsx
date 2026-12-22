@@ -62,12 +62,13 @@ describe("LandingPage", () => {
     expect(container.textContent).toContain("Home → Add-ins → More Add-ins → My Add-ins → Manage My Add-ins → Upload My Add-in");
   });
 
-  it("sends macOS users to the folder steps, not a script macOS will not run (#74)", () => {
+  it("sends macOS users to the public integrations guide instead of the private repo", () => {
     render(<LandingPage />);
-    expect(screen.getByText("macOS").closest("a")).toHaveAttribute(
-      "href",
-      "https://github.com/elegantelefant/word#macos-desktop",
-    );
+    const link = screen.getByText("macOS").closest("a");
+    expect(link).toHaveAttribute("href", "https://elefant.legal/integrations/word");
+    for (const anchor of screen.getAllByRole("link")) {
+      expect(anchor.getAttribute("href")).not.toContain("github.com/elegantelefant/word");
+    }
   });
 
   it("reads as one sentence for desktop users, and says the macOS link opens a new tab", () => {
@@ -82,5 +83,12 @@ describe("LandingPage", () => {
       "href",
       "/install-windows.bat",
     );
+  });
+
+  it("offers the Outlook manifest download as an attachment", () => {
+    render(<LandingPage />);
+    const link = screen.getByText("Download manifest-outlook.xml").closest("a");
+    expect(link).toHaveAttribute("href", "/manifest-outlook-download.xml");
+    expect(link).toHaveAttribute("download");
   });
 });

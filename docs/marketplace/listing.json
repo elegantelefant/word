@@ -1,8 +1,8 @@
 {
   "word": {
     "name": "Elefant Legal Assistant",
-    "summary": "Review contracts and legal documents in Word, spot risks and insert suggested wording.",
-    "description": "Elefant reviews a selection or a whole Word document, points out drafting, liability, confidentiality and termination risks, and suggests wording you can insert. Document review uses your own Google Gemini API key, which you create in Google AI Studio. With an Elefant account and a paid Elefant Pro plan you also get the clause database, legal requests, full analysis and account history. Always review AI output before relying on it.",
+    "summary": "Review contracts in Word, check citations, spot risks and insert comments or tracked changes.",
+    "description": "Elefant reviews a selection or a whole Word document, points out drafting, liability, confidentiality and termination risks, and lets you apply suggested wording as margin comments or tracked changes. Document review uses your own Google Gemini API key from Google AI Studio, or sign in with an Elefant account for citation checking, Elefant review and account history; a paid Elefant Pro plan also adds the clause database and legal requests. Always review AI output before relying on it.",
     "reviewerNotes": "1. Open Elefant from the Home ribbon (Word) or the message toolbar (Outlook).\n2. Open Settings and paste the Gemini API key given in these notes.\n3. Word: select text, choose Selection, then Review Document. Outlook: open a message, then choose Summarise.\n4. Sign in with the test account given in these notes for citation checking and Pro features.\nThe add-in needs a Gemini API key or an Elefant account; some features need a paid Elefant Pro plan."
   },
   "outlook": {

@@ -331,4 +331,24 @@ describe("reauth prompt", () => {
     }
     expect(document.querySelector('[role="status"]')).toBeNull();
   });
+
+  it("flips the primary Sign in again button in dark mode and lets users dismiss the banner", async () => {
+    const { showReauthPrompt } = await import("@/api/auth");
+    const onDismiss = vi.fn();
+    const remove = showReauthPrompt(vi.fn(), true, onDismiss);
+    try {
+      const status = document.querySelector('[role="status"]')!;
+      expect(status).toHaveTextContent("Your Elefant session has expired. Sign in again to continue.");
+      const buttons = Array.from(status.querySelectorAll<HTMLButtonElement>("button"));
+      expect(buttons.map((b) => b.textContent)).toEqual(["Sign in again", "Dismiss"]);
+      expect(buttons[0]!.className).toMatch(/\bdark:bg-primary-foreground\b/);
+      expect(buttons[0]!.className).toMatch(/\bdark:text-primary\b/);
+
+      buttons[1]!.click();
+      expect(document.querySelector('[role="status"]')).toBeNull();
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+    } finally {
+      remove();
+    }
+  });
 });

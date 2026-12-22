@@ -5,8 +5,10 @@ export const API_URL = import.meta.env.VITE_API_URL || "https://elefant.legal/ap
 
 // Keep the Orval mutator self-contained: generation inspects this file in isolation.
 const TOKEN_KEY = "elefant_token";
+let memoryToken: string | null = null;
 
 export function getSavedToken(): string | null {
+  if (memoryToken !== null) return memoryToken;
   try {
     return localStorage.getItem(TOKEN_KEY);
   } catch {
@@ -15,10 +17,17 @@ export function getSavedToken(): string | null {
 }
 
 export function saveToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
+  try {
+    localStorage.setItem(TOKEN_KEY, token);
+    memoryToken = null;
+  } catch {
+    // A host may block storage (Safari ITP, Firefox ETP, Private Mode); keep the token for this session.
+    memoryToken = token;
+  }
 }
 
 export function clearToken(): void {
+  memoryToken = null;
   try {
     localStorage.removeItem(TOKEN_KEY);
   } catch {

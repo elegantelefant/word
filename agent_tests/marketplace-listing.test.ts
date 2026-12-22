@@ -80,7 +80,7 @@ describe("marketplace listing", () => {
   it("requires each account and billing prerequisite in the description", () => {
     const listing = readListings().word;
     for (const prerequisite of ["Gemini API key", "Elefant account", "paid Elefant Pro plan"]) {
-      expect(copyErrors({ ...listing, description: listing.description.replace(prerequisite, "") }))
+      expect(copyErrors({ ...listing, description: listing.description.replaceAll(prerequisite, "") }))
         .toContain(`missing ${prerequisite}`);
     }
   });
@@ -93,5 +93,15 @@ describe("marketplace listing", () => {
       expect(copyErrors({ ...listing, reviewerNotes: `${listing.reviewerNotes}\n${credential}` }))
         .toContain("reviewer notes contain credentials");
     }
+  });
+
+  it("omits flag-disabled full analysis and reflects shipped Word capabilities", () => {
+    const listings = readListings();
+    for (const listing of [listings.word, listings.outlook]) {
+      expect(`${listing.summary} ${listing.description}`).not.toMatch(/full analysis/i);
+    }
+    expect(listings.word.description).toMatch(/citation checking/i);
+    expect(listings.word.description).toMatch(/margin comments/i);
+    expect(listings.word.description).toMatch(/tracked changes/i);
   });
 });

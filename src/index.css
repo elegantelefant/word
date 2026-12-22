@@ -10,6 +10,10 @@
   animation: breath var(--duration-breath) var(--ease-breath) infinite;
 }
 
+[data-cadence="night"] {
+  --duration-breath: 5000ms;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-breath {
     animation: none;

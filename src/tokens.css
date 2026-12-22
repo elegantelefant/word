@@ -56,7 +56,7 @@
   --accent-foreground: #E9FBFF;
   --destructive: #984637;
   --destructive-foreground: #FDF8F8;
-  --warning: #B45309;
+  --warning: #92400E;
   --success: #1F7656;
   --info: #236A8E;
   --border: #B7D1D9;
@@ -72,7 +72,7 @@
   --card-foreground: #E3F3F8;
   --primary: #030213;
   --primary-foreground: #F7FBFC;
-  --link: #7E82C4;
+  --link: #A3A8E8;
   --muted: #132630;
   --muted-foreground: #BBD8E2;
   --accent: #49C2E2;
@@ -82,9 +82,9 @@
   --warning: #FBBF24;
   --success: #7CC4A0;
   --info: #6FB0DC;
-  --border: rgba(227, 243, 248, 0.1);
+  --border: #123545;
   --input: #1B4151;
-  --ring: #7E82C4;
+  --ring: #A3A8E8;
   color-scheme: dark;
 }
 
