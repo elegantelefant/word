@@ -12,6 +12,9 @@ vi.mock("@/lib/office", () => ({
   getSelectedText: vi.fn(),
   getDocumentBody: vi.fn(),
   insertText: vi.fn(),
+  selectText: vi.fn(),
+  addReviewComment: vi.fn(),
+  applyReviewChange: vi.fn(),
 }));
 
 vi.mock("@/lib/polling", () => ({
@@ -220,7 +223,7 @@ describe("FullAnalysisPanel — paid tier", () => {
     vi.mocked(getSelectedText).mockResolvedValue("Enough text for the analysis to be attempted here.");
 
     vi.spyOn(globalThis, "fetch")
-      .mockRejectedValueOnce(new TypeError("Network error"));
+      .mockRejectedValue(new TypeError("Network error"));
 
     renderWithAuth(paidAuth);
     fireEvent.click(screen.getByText("Run Full Analysis"));
@@ -252,5 +255,56 @@ describe("FullAnalysisPanel — paid tier", () => {
       expect(screen.getByText("Full doc review.")).toBeInTheDocument();
     });
     expect(getDocumentBody).toHaveBeenCalled();
+  });
+
+  it("wires Show in document, Add comment, Apply with Track Changes, Insert, and Inserted ✓ on full analysis review results (#188)", async () => {
+    const office = await import("@/lib/office");
+    vi.mocked(office.isOfficeReady).mockReturnValue(true);
+    vi.mocked(office.getSelectedText).mockResolvedValue("Contract text for full analysis document actions.");
+    vi.mocked(office.selectText).mockResolvedValue(true);
+    vi.mocked(office.addReviewComment).mockResolvedValue("added");
+    vi.mocked(office.applyReviewChange).mockResolvedValue(true);
+    vi.mocked(office.insertText).mockResolvedValue(undefined);
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j-rev" })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobId: "j-res" })));
+
+    const { pollForResult } = await import("@/lib/polling");
+    vi.mocked(pollForResult)
+      .mockResolvedValueOnce({
+        id: "j-rev",
+        status: "completed",
+        result: {
+          summary: "Full analysis review findings.",
+          issues: [
+            { title: "Liability cap", description: "Unlimited liability", targetQuote: "without limit", replacement: "capped at 12 months fees" },
+          ],
+        },
+      })
+      .mockResolvedValueOnce({
+        id: "j-res",
+        status: "completed",
+        result: { report: "Supporting research report." },
+      });
+
+    renderWithAuth(paidAuth);
+    fireEvent.click(screen.getByText("Run Full Analysis"));
+    expect(await screen.findByText("Full analysis review findings.")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Show in document" }));
+    await waitFor(() => expect(office.selectText).toHaveBeenCalledWith("without limit"));
+
+    fireEvent.click(screen.getByRole("button", { name: "Add comment" }));
+    await waitFor(() => expect(office.addReviewComment).toHaveBeenCalledWith("without limit", "Liability cap\n\nUnlimited liability\n\ncapped at 12 months fees"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Comment added.");
+
+    fireEvent.click(screen.getByRole("button", { name: "Apply with Track Changes" }));
+    await waitFor(() => expect(office.applyReviewChange).toHaveBeenCalledWith("without limit", "capped at 12 months fees"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Change applied with Track Changes.");
+    expect(screen.getByText("Inserted ✓")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Insert" }));
+    await waitFor(() => expect(office.insertText).toHaveBeenCalledWith("capped at 12 months fees"));
   });
 });

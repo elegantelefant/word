@@ -1,5 +1,5 @@
-// ABOUTME: Tests selectText, the one Word call that shows a citation in the document.
-// ABOUTME: A fake Word host stands in for Office; selectText itself is the real code.
+// ABOUTME: Tests selectText, insertText, addReviewComment, and applyReviewChange Word helpers.
+// ABOUTME: A fake Word host stands in for Office; the office helpers themselves are the real code.
 
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { addReviewComment, applyReviewChange, insertText, selectText } from "@/lib/office";
@@ -46,6 +46,7 @@ describe("selectText (#106)", () => {
     expect(select).toHaveBeenCalledOnce();
     expect(sync).toHaveBeenCalledTimes(3);
   });
+
   it("selects the first place the text appears and says it found it", async () => {
     const word = fakeWord(2);
     await expect(selectText("[2020] SGCA 1")).resolves.toBe(true);
@@ -65,23 +66,50 @@ describe("selectText (#106)", () => {
   });
 });
 
-describe("insertText read-only guard", () => {
-  it("refuses replace in ReadOnly mode before calling Word", async () => {
+describe("insertText safe default and read-only guard (#188)", () => {
+  it("defaults to safe cursor append ('end') rather than overwriting selected text", async () => {
+    const insert = vi.fn();
+    vi.stubGlobal("Office", { context: { document: { mode: "readWrite" } }, DocumentMode: { ReadOnly: "readOnly" } });
+    vi.stubGlobal("Word", {
+      InsertLocation: { replace: "Replace", end: "End" },
+      run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
+    });
+    await insertText("Suggested clause");
+    expect(insert).toHaveBeenCalledWith("Suggested clause\r", "End");
+  });
+
+  it("refuses default 'end' insert in ReadOnly mode before calling Word", async () => {
     const run = vi.fn();
     vi.stubGlobal("Office", { context: { document: { mode: "readOnly" } }, DocumentMode: { ReadOnly: "readOnly" } });
     vi.stubGlobal("Word", { run });
-    await expect(insertText("Replacement")).rejects.toThrow("This document is read-only. Switch to editing mode to replace text.");
+    await expect(insertText("Appended clause")).rejects.toThrow("This document is read-only. Switch to editing mode to insert text.");
     expect(run).not.toHaveBeenCalled();
   });
 
-  it.each(["readWrite", undefined])("allows replace when document mode is %s", async (mode) => {
+  it("refuses explicit 'end' insert in ReadOnly mode before calling Word", async () => {
+    const run = vi.fn();
+    vi.stubGlobal("Office", { context: { document: { mode: "readOnly" } }, DocumentMode: { ReadOnly: "readOnly" } });
+    vi.stubGlobal("Word", { run });
+    await expect(insertText("Appended clause", "end")).rejects.toThrow("This document is read-only. Switch to editing mode to insert text.");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("refuses explicit 'replace' in ReadOnly mode before calling Word", async () => {
+    const run = vi.fn();
+    vi.stubGlobal("Office", { context: { document: { mode: "readOnly" } }, DocumentMode: { ReadOnly: "readOnly" } });
+    vi.stubGlobal("Word", { run });
+    await expect(insertText("Replacement", "replace")).rejects.toThrow("This document is read-only. Switch to editing mode to replace text.");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it.each(["readWrite", undefined])("allows explicit replace when document mode is %s", async (mode) => {
     const insert = vi.fn();
     vi.stubGlobal("Office", { context: { document: { mode } }, DocumentMode: { ReadOnly: "readOnly" } });
     vi.stubGlobal("Word", {
       InsertLocation: { replace: "Replace", end: "End" },
       run: async (fn: (ctx: unknown) => Promise<void>) => fn({ document: { getSelection: () => ({ insertText: insert }) }, sync: async () => {} }),
     });
-    await insertText("Replacement");
+    await insertText("Replacement", "replace");
     expect(insert).toHaveBeenCalledWith("Replacement", "Replace");
   });
 });
@@ -95,7 +123,7 @@ describe("selectText search text (#106)", () => {
 
   it("collapses spaces, tabs, line breaks and no-break spaces to single spaces", async () => {
     const word = fakeWord(1);
-    await selectText("[2020] SGCA\n 1");
+    await selectText("[2020]\u00a0SGCA\n 1");
     expect(word.searched[0]).toBe("[2020] SGCA 1");
   });
 
@@ -107,12 +135,12 @@ describe("selectText search text (#106)", () => {
 });
 
 // The range fake searches real offsets, so duplicate starts and mismatched interiors matter.
-function reviewHost(text: string, version = 1.4, mode = "readWrite") {
+function reviewHost(text: string, version = 1.5, mode = "readWrite") {
   const select = vi.fn();
   const insertComment = vi.fn();
   const insert = vi.fn();
-  const modes: string[] = [];
-  let tracking = "TrackMineOnly";
+  const modes: unknown[] = [];
+  let tracking: unknown = "TrackMineOnly";
   const search = vi.fn((query: string, options: { matchCase: boolean }) => {
     const literal = query.replace(/\^\^/g, "^");
     const haystack = options.matchCase ? text : text.toLowerCase();
@@ -135,19 +163,19 @@ function reviewHost(text: string, version = 1.4, mode = "readWrite") {
   const document = {
     body: { search }, load: vi.fn(),
     get changeTrackingMode() { return tracking; },
-    set changeTrackingMode(value: string) { modes.push(value); tracking = value; },
+    set changeTrackingMode(value: unknown) { modes.push(value); tracking = value; },
   };
   const sync = vi.fn(async () => {});
   const isSetSupported = vi.fn((set: string, required: string) => set === "WordApi" && Number(required) <= version);
   vi.stubGlobal("Office", { context: { requirements: { isSetSupported }, document: { mode } }, DocumentMode: { ReadOnly: "readOnly" } });
   vi.stubGlobal("Word", {
     run: async (fn: (ctx: unknown) => Promise<unknown>) => fn({ document, sync }),
-    InsertLocation: { replace: "Replace" }, ChangeTrackingMode: { trackAll: "TrackAll" },
+    InsertLocation: { replace: "Replace", end: "End" }, ChangeTrackingMode: { trackAll: "TrackAll" },
   });
   return { select, insertComment, insert, document, modes, sync, search, isSetSupported };
 }
 
-describe("Review document actions (#166)", () => {
+describe("Review document actions (#166, P0-3)", () => {
   const quote = "Shared start " + "a".repeat(660) + " ending 😀 ^p";
 
   it("anchors the full long quote past a duplicate prefix and verifies its interior", async () => {
@@ -170,8 +198,8 @@ describe("Review document actions (#166)", () => {
     expect(host.select).toHaveBeenCalledWith(quote.toUpperCase());
   });
 
-  it("adds a native comment to the full quote only on WordApi 1.4", async () => {
-    const host = reviewHost(quote);
+  it("adds a native comment to the full quote on WordApi 1.4", async () => {
+    const host = reviewHost(quote, 1.4);
     await expect(addReviewComment(quote, "Clarify liability")).resolves.toBe("added");
     expect(host.insertComment).toHaveBeenCalledExactlyOnceWith(quote, "Clarify liability");
     expect(host.isSetSupported).toHaveBeenCalledWith("WordApi", "1.4");
@@ -184,31 +212,72 @@ describe("Review document actions (#166)", () => {
     expect(host.insertComment).not.toHaveBeenCalled();
   });
 
-  it.each([[1.3, "readWrite"], [1.4, "readOnly"]])("refuses tracked apply on %s / %s", async (version, mode) => {
+  it.each([[1.3, "readWrite"], [1.4, "readWrite"]])("refuses tracked apply on WordApi %s with calm plain-English message", async (version, mode) => {
     const host = reviewHost("Original quote", version, mode);
-    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Tracked changes require an editable document with WordApi 1.4.");
+    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow(
+      "Applying edits with Track Changes requires a newer version of Microsoft Word.",
+    );
+    expect(host.isSetSupported).toHaveBeenCalledWith("WordApi", "1.5");
     expect(host.insert).not.toHaveBeenCalled();
     expect(host.modes).toEqual([]);
   });
 
-  it("applies to the anchored quote with tracking and restores the prior mode", async () => {
-    const host = reviewHost(quote);
+  it("refuses tracked apply in read-only mode without WordApi jargon", async () => {
+    const host = reviewHost("Original quote", 1.5, "readOnly");
+    const promise = applyReviewChange("Original quote", "Replacement");
+    await expect(promise).rejects.toThrow("This document is read-only. Switch to editing mode to apply changes with Track Changes.");
+    await expect(promise).rejects.not.toThrow(/WordApi/i);
+    expect(host.insert).not.toHaveBeenCalled();
+    expect(host.modes).toEqual([]);
+  });
+
+  it("applies to the anchored quote with tracking on WordApi 1.5 and restores the prior mode", async () => {
+    const host = reviewHost(quote, 1.5);
     await expect(applyReviewChange(quote, "Replacement")).resolves.toBe(true);
+    expect(host.isSetSupported).toHaveBeenCalledWith("WordApi", "1.5");
     expect(host.insert).toHaveBeenCalledExactlyOnceWith(quote, "Replacement", "Replace", "TrackAll");
     expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
     expect(host.document.changeTrackingMode).toBe("TrackMineOnly");
   });
 
   it.each(["enable", "replace"])("restores tracking after a failed %s sync", async (stage) => {
-    const host = reviewHost("Original quote");
-    host.sync.mockImplementation(async () => { if (host.modes.length === 1 && (stage === "enable" || host.insert.mock.calls.length)) throw new Error("Apply failed"); });
+    const host = reviewHost("Original quote", 1.5);
+    host.sync.mockImplementation(async () => {
+      if (host.modes.length === 1 && (stage === "enable" || host.insert.mock.calls.length)) {
+        throw new Error("Apply failed");
+      }
+    });
     await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Apply failed");
     expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
     expect(host.sync.mock.calls.length).toBeGreaterThanOrEqual(4);
   });
 
+  it("does not write undefined to changeTrackingMode if loading priorMode fails", async () => {
+    const host = reviewHost("Original quote", 1.5);
+    let calls = 0;
+    host.sync.mockImplementation(async () => {
+      calls++;
+      // Call 1: findQuote search; Call 2: load("changeTrackingMode")
+      if (calls === 2) throw new Error("Load tracking mode failed");
+    });
+    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Load tracking mode failed");
+    expect(host.modes).toEqual([]);
+  });
+
+  it("never masks the real apply error if restoring changeTrackingMode throws a secondary RichApi error", async () => {
+    const host = reviewHost("Original quote", 1.5);
+    let calls = 0;
+    host.sync.mockImplementation(async () => {
+      calls++;
+      if (calls === 4) throw new Error("Primary replace failure");
+      if (calls === 5) throw new Error("Secondary RichApi.Error on restore");
+    });
+    await expect(applyReviewChange("Original quote", "Replacement")).rejects.toThrow("Primary replace failure");
+    expect(host.modes).toEqual(["TrackAll", "TrackMineOnly"]);
+  });
+
   it("does not mutate when the quoted text is missing", async () => {
-    const host = reviewHost("Unrelated text");
+    const host = reviewHost("Unrelated text", 1.5);
     await expect(applyReviewChange("Missing quote", "Replacement")).resolves.toBe(false);
     await expect(addReviewComment("Missing quote", "Comment")).resolves.toBe("not-found");
     expect(host.insert).not.toHaveBeenCalled();
@@ -219,7 +288,7 @@ describe("Review document actions (#166)", () => {
 
 it("keeps escaped carets and surrogate pairs intact at long quote endpoints", async () => {
   const quote = "a".repeat(250) + "^😀^p" + "b".repeat(300) + "^😀";
-  const host = reviewHost(quote);
+  const host = reviewHost(quote, 1.5);
   await expect(selectText(quote)).resolves.toBe(true);
   expect(host.select).toHaveBeenCalledWith(quote);
   expect(host.search.mock.calls.some(([query]) => query.includes("^^😀"))).toBe(true);

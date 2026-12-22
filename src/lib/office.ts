@@ -3,6 +3,12 @@
 
 import { findQuote } from "./quote-anchor";
 
+function isDocumentReadOnly(): boolean {
+  return typeof Office !== "undefined" &&
+    Office.context?.document?.mode !== undefined &&
+    Office.context.document.mode === Office.DocumentMode?.ReadOnly;
+}
+
 export async function getSelectedText(): Promise<string> {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
@@ -23,10 +29,13 @@ export async function getDocumentBody(): Promise<string> {
   });
 }
 
-export async function insertText(text: string, location: "replace" | "end" = "replace"): Promise<void> {
-  if (location === "replace" && typeof Office !== "undefined" &&
-    Office.context?.document?.mode !== undefined && Office.context.document.mode === Office.DocumentMode?.ReadOnly) {
-    throw new Error("This document is read-only. Switch to editing mode to replace text.");
+export async function insertText(text: string, location: "replace" | "end" = "end"): Promise<void> {
+  if (isDocumentReadOnly()) {
+    throw new Error(
+      location === "replace"
+        ? "This document is read-only. Switch to editing mode to replace text."
+        : "This document is read-only. Switch to editing mode to insert text.",
+    );
   }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
@@ -56,15 +65,21 @@ export async function selectText(text: string): Promise<boolean> {
   });
 }
 
-function canAnnotate(): boolean {
+function canComment(): boolean {
   return typeof Office !== "undefined" &&
     !!Office.context?.requirements?.isSetSupported("WordApi", "1.4") &&
-    Office.context?.document?.mode !== Office.DocumentMode?.ReadOnly;
+    !isDocumentReadOnly();
+}
+
+function canTrackChanges(): boolean {
+  return typeof Office !== "undefined" &&
+    !!Office.context?.requirements?.isSetSupported("WordApi", "1.5") &&
+    !isDocumentReadOnly();
 }
 
 /** Older and read-only hosts can still show the finding's quote without writing to Word. */
 export async function addReviewComment(quote: string, comment: string): Promise<"added" | "selected" | "not-found"> {
-  if (!canAnnotate()) return await selectText(quote) ? "selected" : "not-found";
+  if (!canComment()) return await selectText(quote) ? "selected" : "not-found";
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
     const range = await findQuote(ctx, quote);
@@ -77,15 +92,22 @@ export async function addReviewComment(quote: string, comment: string): Promise<
 
 /** Replaces the finding's quote, preserving the user's tracking mode even if the edit fails. */
 export async function applyReviewChange(quote: string, replacement: string): Promise<boolean> {
-  if (!canAnnotate()) throw new Error("Tracked changes require an editable document with WordApi 1.4.");
+  if (!canTrackChanges()) {
+    throw new Error(
+      isDocumentReadOnly()
+        ? "This document is read-only. Switch to editing mode to apply changes with Track Changes."
+        : "Applying edits with Track Changes requires a newer version of Microsoft Word.",
+    );
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   return (Word as any).run(async (ctx: any) => {
     const range = await findQuote(ctx, quote);
     if (!range) return false;
-    ctx.document.load("changeTrackingMode");
-    await ctx.sync();
-    const priorMode = ctx.document.changeTrackingMode;
+    let priorMode: unknown;
     try {
+      ctx.document.load("changeTrackingMode");
+      await ctx.sync();
+      priorMode = ctx.document.changeTrackingMode;
       ctx.document.changeTrackingMode = Word.ChangeTrackingMode.trackAll;
       // Commit tracking separately so it is enabled before queuing the replacement.
       await ctx.sync();
@@ -93,8 +115,14 @@ export async function applyReviewChange(quote: string, replacement: string): Pro
       await ctx.sync();
       return true;
     } finally {
-      ctx.document.changeTrackingMode = priorMode;
-      await ctx.sync();
+      if (priorMode !== undefined) {
+        try {
+          ctx.document.changeTrackingMode = priorMode;
+          await ctx.sync();
+        } catch {
+          // Best-effort restore: never mask the original error with a secondary RichApi error.
+        }
+      }
     }
   });
 }

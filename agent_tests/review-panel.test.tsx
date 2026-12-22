@@ -14,6 +14,7 @@ import { UIContext } from "@/store/ui";
 vi.mock("@/api/review", () => ({
   reviewFree: vi.fn(),
   reviewPaid: vi.fn(),
+  listPlaybooks: vi.fn(async () => []),
 }));
 
 vi.mock("@/lib/office", () => ({
@@ -339,8 +340,150 @@ describe("ReviewPanel — paid-tier review", () => {
     fireEvent.click(screen.getByText("Review Document"));
 
     await waitFor(() => {
-      expect(reviewPaid).toHaveBeenCalledWith("Contract text for paid review", "tok-123", undefined);
+      expect(reviewPaid).toHaveBeenCalledWith(
+        "Contract text for paid review",
+        "tok-123",
+        undefined,
+        undefined,
+        expect.objectContaining({ signal: expect.any(AbortSignal), onProgress: expect.any(Function) }),
+      );
     });
+  });
+
+  it("loads playbooks and passes selected playbook_id and perspective to reviewPaid", async () => {
+    const { isOfficeReady, getSelectedText } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("Contract text with playbook review");
+
+    const { listPlaybooks, reviewPaid } = await import("@/api/review");
+    vi.mocked(listPlaybooks).mockResolvedValueOnce([
+      { id: "pb-msa", name: "Standard MSA Playbook" },
+      { id: "pb-nda", name: "Mutual NDA Playbook" },
+    ]);
+    vi.mocked(reviewPaid).mockResolvedValue({ summary: "Playbook reviewed.", issues: [] });
+
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+
+    const playbookSelect = await screen.findByRole("combobox", { name: "Playbook" });
+    fireEvent.change(playbookSelect, { target: { value: "pb-msa" } });
+
+    const perspectiveSelect = screen.getByRole("combobox", { name: "Perspective" });
+    fireEvent.change(perspectiveSelect, { target: { value: "__neutral__" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+
+    await waitFor(() => {
+      expect(reviewPaid).toHaveBeenCalledWith(
+        "Contract text with playbook review",
+        "tok-123",
+        undefined,
+        { playbook_id: "pb-msa" },
+        expect.objectContaining({ perspective: "__neutral__", signal: expect.any(AbortSignal), onProgress: expect.any(Function) }),
+      );
+    });
+  });
+
+  it("supports custom perspective input and degrades gracefully when /playbooks is empty", async () => {
+    const { isOfficeReady, getSelectedText } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("Contract text for custom party review");
+
+    const { listPlaybooks, reviewPaid } = await import("@/api/review");
+    vi.mocked(listPlaybooks).mockResolvedValueOnce([]);
+    vi.mocked(reviewPaid).mockResolvedValue({ summary: "Custom perspective done.", issues: [] });
+
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+
+    await waitFor(() => expect(listPlaybooks).toHaveBeenCalledWith("tok-123", expect.any(AbortSignal)));
+    expect(screen.queryByRole("combobox", { name: "Playbook" })).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole("combobox", { name: "Perspective" }), { target: { value: "__custom__" } });
+    fireEvent.change(screen.getByRole("textbox", { name: "Custom perspective" }), { target: { value: "Acme Licensee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+
+    await waitFor(() => {
+      expect(reviewPaid).toHaveBeenCalledWith(
+        "Contract text for custom party review",
+        "tok-123",
+        undefined,
+        undefined,
+        expect.objectContaining({ perspective: "Acme Licensee" }),
+      );
+    });
+  });
+
+  it("shows Cancel button and elapsed progress during paid review, and preserves prior result on cancel or validation error", async () => {
+    const { isOfficeReady, getSelectedText } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("First contract clause for paid review.");
+
+    const { reviewPaid } = await import("@/api/review");
+    vi.mocked(reviewPaid).mockResolvedValueOnce({ summary: "Prior review summary.", issues: [] });
+
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+    expect(await screen.findByText("Prior review summary.")).toBeInTheDocument();
+
+    // Subsequent validation error (too short) preserves prior result
+    vi.mocked(getSelectedText).mockResolvedValueOnce("short");
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/at least 10 characters/);
+    expect(screen.getByText("Prior review summary.")).toBeInTheDocument();
+
+    // Subsequent long paid review shows elapsed progress + Cancel, and cancelling preserves prior result
+    vi.mocked(getSelectedText).mockResolvedValueOnce("Longer contract clause for second paid review.");
+    vi.mocked(reviewPaid).mockImplementationOnce((_text, _token, _instructions, _context, options) => {
+      options?.onProgress?.(125_000);
+      return new Promise((_, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new DOMException("Cancelled", "AbortError")));
+      });
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+    expect(await screen.findByText("Elapsed: 2m 05s")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Review Document" })).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+    expect(screen.getByText("Prior review summary.")).toBeInTheDocument();
+  });
+
+  it("shows Inserted ✓ feedback after Insert / Apply and jumps via clauseReference when targetQuote is absent", async () => {
+    const { isOfficeReady, getSelectedText, insertText, selectText, applyReviewChange } = await import("@/lib/office");
+    vi.mocked(isOfficeReady).mockReturnValue(true);
+    vi.mocked(getSelectedText).mockResolvedValue("Contract text with indemnity and notice clauses.");
+    vi.mocked(insertText).mockResolvedValue(undefined);
+    vi.mocked(selectText).mockResolvedValue(true);
+    vi.mocked(applyReviewChange).mockResolvedValue(true);
+
+    const { reviewPaid } = await import("@/api/review");
+    vi.mocked(reviewPaid).mockResolvedValue({
+      summary: "Negotiation summary",
+      issues: [
+        { title: "Indemnity", description: "Broad indemnity", targetQuote: "all losses", replacement: "direct losses" },
+        { title: "Notice", description: "Missing cure period", clauseReference: "Section 9.4", replacement: "15 business days to cure" },
+      ],
+    });
+
+    renderPanel({}, { tier: "paid", token: "tok-123" });
+    fireEvent.click(screen.getByRole("button", { name: "Review Document" }));
+    await screen.findByText("Negotiation summary");
+
+    // AI disclaimer renders under review results
+    expect(screen.getByText(/generated by AI and can be wrong/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Report a problem/ })).toBeInTheDocument();
+
+    // Clicking clauseReference when targetQuote is absent jumps via selectText
+    fireEvent.click(screen.getByRole("button", { name: '"Section 9.4"' }));
+    await waitFor(() => expect(selectText).toHaveBeenCalledWith("Section 9.4"));
+
+    // Clicking Insert shows Inserted ✓ confirmation on that card
+    fireEvent.click(screen.getAllByRole("button", { name: "Insert" })[1]!);
+    expect(await screen.findByText("Inserted ✓")).toBeInTheDocument();
+
+    // Clicking Apply with Track Changes also shows Inserted ✓ on the first card
+    fireEvent.click(screen.getByRole("button", { name: "Apply with Track Changes" }));
+    await waitFor(() => expect(screen.getAllByText("Inserted ✓")).toHaveLength(2));
   });
 });
 

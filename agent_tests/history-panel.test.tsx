@@ -1,10 +1,18 @@
 // ABOUTME: Tests for HistoryPanel component rendering.
 // ABOUTME: Verifies local history (free tier) and API history (paid tier) display.
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { HistoryPanel } from "@/components/panels/HistoryPanel";
 import { AuthContext, type AuthContextValue } from "@/store/auth";
+
+vi.mock("@/lib/office", () => ({
+  isOfficeReady: vi.fn(() => false),
+  insertText: vi.fn(),
+  selectText: vi.fn(),
+  addReviewComment: vi.fn(),
+  applyReviewChange: vi.fn(),
+}));
 
 const noop = () => {};
 const noopAsync = async () => {};
@@ -29,9 +37,19 @@ function renderWithAuth(auth: AuthContextValue) {
   );
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   vi.restoreAllMocks();
   localStorage.clear();
+  const office = await import("@/lib/office");
+  vi.mocked(office.isOfficeReady).mockReturnValue(false);
+  vi.mocked(office.insertText).mockReset();
+  vi.mocked(office.selectText).mockReset();
+  vi.mocked(office.addReviewComment).mockReset();
+  vi.mocked(office.applyReviewChange).mockReset();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("HistoryPanel — free tier (local history)", () => {
@@ -76,6 +94,54 @@ describe("HistoryPanel — paid tier (API history)", () => {
     }
     expect(fetchSpy.mock.calls[1]![0]).toContain("/jobs/j1/result");
     expect(new Headers(fetchSpy.mock.calls[1]![1]?.headers).get("Authorization")).toBe("Bearer tok-123");
+  });
+
+  it("exposes and wires Show in document, Add comment, Apply with Track Changes, Insert, and clauseReference jump inside Word (#188)", async () => {
+    const office = await import("@/lib/office");
+    vi.mocked(office.isOfficeReady).mockReturnValue(true);
+    vi.mocked(office.selectText).mockResolvedValue(true);
+    vi.mocked(office.addReviewComment).mockResolvedValue("added");
+    vi.mocked(office.applyReviewChange).mockResolvedValue(true);
+    vi.mocked(office.insertText).mockResolvedValue(undefined);
+
+    const job = { id: "j-web", type: "review", status: "completed", createdAt: "2025-06-01T10:00:00Z" };
+    const result = {
+      jobType: "review",
+      summary: "Web review ready in Word",
+      issues: [
+        { title: "Uncapped indemnity", description: "Too broad", targetQuote: "all losses whatsoever", replacement: "direct damages up to fees paid" },
+        { title: "Missing notice", description: "Add notice period", clauseReference: "Clause 12.1", replacement: "30 days written notice" },
+      ],
+      clauseDeviations: [
+        { clauseName: "Termination", documentLanguage: "terminate immediately", rationale: "Require notice", suggestedText: "terminate on 30 days notice" },
+      ],
+    };
+
+    vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(JSON.stringify({ jobs: [job] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: "j-web", status: "completed", result })));
+
+    renderWithAuth(makeAuth({ tier: "paid", token: "tok-123" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open" }));
+    expect(await screen.findByText("Web review ready in Word")).toBeInTheDocument();
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Show in document" })[0]!);
+    await waitFor(() => expect(office.selectText).toHaveBeenCalledWith("all losses whatsoever"));
+
+    fireEvent.click(screen.getByRole("button", { name: '"Clause 12.1"' }));
+    await waitFor(() => expect(office.selectText).toHaveBeenCalledWith("Clause 12.1"));
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Add comment" })[0]!);
+    await waitFor(() => expect(office.addReviewComment).toHaveBeenCalledWith("all losses whatsoever", "Uncapped indemnity\n\nToo broad\n\ndirect damages up to fees paid"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Comment added.");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Apply with Track Changes" })[0]!);
+    await waitFor(() => expect(office.applyReviewChange).toHaveBeenCalledWith("all losses whatsoever", "direct damages up to fees paid"));
+    expect(await screen.findByRole("status")).toHaveTextContent("Change applied with Track Changes.");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Insert" })[2]!);
+    await waitFor(() => expect(office.insertText).toHaveBeenCalledWith("terminate on 30 days notice"));
+    await waitFor(() => expect(screen.getAllByText("Inserted ✓")).toHaveLength(2));
   });
 
   it("does not offer Open for unsupported or incomplete jobs", async () => {

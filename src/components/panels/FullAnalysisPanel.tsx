@@ -1,5 +1,5 @@
 // ABOUTME: Full Analysis panel — fires parallel review + research jobs.
-// ABOUTME: Paid-only "nuclear option" for comprehensive document analysis.
+// ABOUTME: Paid-only "nuclear option" for comprehensive document analysis with Word document actions.
 
 import { BreathMark } from "@/components/BreathMark";
 import { useState, useRef } from "react";
@@ -7,8 +7,8 @@ import { useAuth } from "@/store/auth";
 import { UpgradePrompt } from "@/components/UpgradePrompt";
 import { runFullAnalysis } from "@/api/review";
 import type { FullAnalysisResult } from "@/api/review";
-import { getSelectedText, getDocumentBody, insertText, isOfficeReady } from "@/lib/office";
-import { ReviewResults } from "./ReviewPanel";
+import { getSelectedText, getDocumentBody, isOfficeReady } from "@/lib/office";
+import { ReviewResults, useDocumentReviewActions } from "./ReviewPanel";
 import { useSendNotice } from "@/components/SendNotice";
 
 type AnalysisStatus = "idle" | "running" | "done" | "error";
@@ -28,8 +28,20 @@ function AnalysisContent({ token }: { token: string }) {
   const [status, setStatus] = useState<AnalysisStatus>("idle");
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<FullAnalysisResult | null>(null);
+  const [resultKey, setResultKey] = useState(0);
   const abortRef = useRef<AbortController | null>(null);
   const announce = useSendNotice();
+  const inOffice = isOfficeReady();
+
+  const {
+    acting,
+    actionStatus,
+    clearActionStatus,
+    handleInsert,
+    handleSelect,
+    handleComment,
+    handleApply,
+  } = useDocumentReviewActions(setError);
 
   async function handleAnalyze() {
     abortRef.current?.abort();
@@ -38,10 +50,10 @@ function AnalysisContent({ token }: { token: string }) {
 
     setStatus("running");
     setError(null);
-    setResult(null);
+    clearActionStatus();
 
     try {
-      const text = isOfficeReady()
+      const text = inOffice
         ? scope === "selection"
           ? await getSelectedText()
           : await getDocumentBody()
@@ -56,20 +68,17 @@ function AnalysisContent({ token }: { token: string }) {
       await announce("elefant");
       const analysisResult = await runFullAnalysis(text, token, controller.signal);
       setResult(analysisResult);
+      setResultKey((prev) => prev + 1);
       setStatus("done");
     } catch (err) {
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted) {
+        setStatus(result ? "done" : "idle");
+        return;
+      }
       setError(err instanceof Error ? err.message : "Analysis failed");
       setStatus("error");
-    }
-  }
-
-  async function handleInsert(text: string) {
-    if (!isOfficeReady()) return;
-    try {
-      await insertText(text);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to insert text");
+    } finally {
+      if (abortRef.current === controller) abortRef.current = null;
     }
   }
 
@@ -100,13 +109,24 @@ function AnalysisContent({ token }: { token: string }) {
 
       <button
         onClick={handleAnalyze}
-        disabled={status === "running"}
+        disabled={status === "running" || acting}
         className="w-full rounded-md bg-primary dark:bg-primary-foreground px-3 py-2 text-xs font-medium text-primary-foreground dark:text-primary hover:bg-primary/90 dark:hover:bg-primary-foreground/90 disabled:opacity-50"
       >
         {status === "running" ? <><BreathMark pending size="sm" />Analyzing...</> : "Run Full Analysis"}
       </button>
 
-      {error && <div className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</div>}
+      {status === "running" && (
+        <button
+          type="button"
+          onClick={() => abortRef.current?.abort()}
+          className="w-full rounded-md border border-input px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted"
+        >
+          Cancel
+        </button>
+      )}
+
+      {error && <div role="alert" className="rounded border border-destructive/30 bg-destructive/10 px-2 py-1.5 text-xs text-destructive">{error}</div>}
+      {actionStatus && <p role="status" className="text-xs text-muted-foreground">{actionStatus}</p>}
 
       {status === "done" && !result?.review?.issues?.length && !result?.research?.report && (
         <p className="rounded border border-border bg-card px-2 py-1.5 text-xs text-foreground">
@@ -119,7 +139,15 @@ function AnalysisContent({ token }: { token: string }) {
           {result.review && (
             <section className="rounded border border-border p-2">
               <h4 className="mb-1 text-xs font-semibold text-muted-foreground">Review Summary</h4>
-              <ReviewResults result={result.review} onInsert={handleInsert} />
+              <ReviewResults
+                key={resultKey}
+                result={result.review}
+                onInsert={inOffice ? handleInsert : undefined}
+                onSelect={inOffice ? handleSelect : undefined}
+                onComment={inOffice ? handleComment : undefined}
+                onApply={inOffice ? handleApply : undefined}
+                acting={acting}
+              />
             </section>
           )}
           {result.research && (

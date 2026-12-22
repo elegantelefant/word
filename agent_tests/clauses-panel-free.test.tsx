@@ -142,7 +142,7 @@ describe("draft insertion regressions (#140)", () => {
     });
     await office.insertText(`Drafted clause.${ending}`, "end");
     expect(wordInsert).toHaveBeenCalledWith(`Drafted clause.${ending}`, "End");
-    await office.insertText("Inline replacement.");
+    await office.insertText("Inline replacement.", "replace");
     expect(wordInsert).toHaveBeenLastCalledWith("Inline replacement.", "Replace");
   });
 
